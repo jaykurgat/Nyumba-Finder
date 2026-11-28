@@ -6,6 +6,20 @@ body {
   font-family: var(--font-inter), Arial, Helvetica, sans-serif;
 }
 
+@keyframes admin-menu-enter {
+  from { opacity: 0; transform: translateY(-5px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.admin-menu-popover {
+  transform-origin: top left;
+  animation: admin-menu-enter 160ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-menu-popover { animation: none; }
+}
+
 @layer base {
   :root {
     --background: 60 33% 98%; /* Warm ivory editorial canvas */
@@ -137,3 +151,4 @@ iframe {
     max-width: 100%;
   }
 }
+
