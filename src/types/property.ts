@@ -17,6 +17,7 @@ export interface Property {
   securityDeposit?: number;
   maxGuests?: number;
   images: string[];
+  videos?: string[];
   bedrooms: number;
   bathrooms: number;
   area?: number;
