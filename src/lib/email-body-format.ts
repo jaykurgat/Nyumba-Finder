@@ -78,11 +78,11 @@ export function sanitizeEmailBodyHtml(value: string) {
     if (tag === "font" || tag === "span") {
       const style = readAttribute(attributes, "style");
       const color = normalizeColor(style.match(/(?:^|;)\s*color\s*:\s*(#[\da-f]{6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))\s*(?:;|$)/i)?.[1] || readAttribute(attributes, "color"));
-      const rawSize = style.match(/(?:^|;)\s*font-size\s*:\s*(\d{1,2})px\s*(?:;|$)/i)?.[1] || (tag === "font" ? ({ "1": "10", "2": "13", "3": "16", "4": "18", "5": "24", "6": "28", "7": "32" } as Record<string, string>)[readAttribute(attributes, "size")] : undefined);
+      const rawSize = style.match(/(?:^|;)\s*font-size\s*:\s*(\d{1,3})px\s*(?:;|$)/i)?.[1] || (tag === "font" ? ({ "1": "10", "2": "13", "3": "16", "4": "18", "5": "24", "6": "28", "7": "32" } as Record<string, string>)[readAttribute(attributes, "size")] : undefined);
       const fontWeight = /(?:^|;)\s*font-weight\s*:\s*(?:bold|[6-9]00)\s*(?:;|$)/i.test(style) ? "font-weight:700" : "";
       const fontStyle = /(?:^|;)\s*font-style\s*:\s*italic\s*(?:;|$)/i.test(style) ? "font-style:italic" : "";
       const underline = /(?:^|;)\s*text-decoration(?:-line)?\s*:\s*(?:underline|[^;]*\bunderline\b)\s*(?:;|$)/i.test(style) ? "text-decoration:underline" : "";
-      const declarations = [color ? `color:${color}` : "", rawSize ? `font-size:${Math.max(10, Math.min(36, Number(rawSize)))}px` : "", fontWeight, fontStyle, underline].filter(Boolean);
+      const declarations = [color ? `color:${color}` : "", rawSize ? `font-size:${Math.max(1, Math.min(100, Number(rawSize)))}px` : "", fontWeight, fontStyle, underline].filter(Boolean);
       output.push(declarations.length ? `<span style="${declarations.join(";")}">` : "<span>");
       continue;
     }
@@ -109,3 +109,4 @@ export function renderEmailBodyText(body: string, variables: Record<string, stri
     .replace(/\{\{([a-zA-Z][a-zA-Z0-9_]*)\}\}/g, (_, key: string) => variables[key] ?? "")
     .split("\n").map(decodeEmailEntities).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
+
