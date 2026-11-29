@@ -1,6 +1,7 @@
 "use client";
 
 import { PropertyImage } from '@/components/properties/PropertyImage';
+import { PropertyVideoGallery } from '@/components/properties/PropertyVideoGallery';
 import { InteractiveLocationMap } from '@/components/properties/InteractiveLocationMap';
 import { NearbyPlaces } from '@/components/properties/NearbyPlaces';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -314,6 +315,7 @@ export default function PropertyDetailPage({ params: paramsProp }: { params: Pro
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-3">
             <ImageCarousel images={property.images || []} title={property.title} statusLabel={property.availability === 'SOLD' ? 'SOLD' : property.availability === 'UNAVAILABLE' ? 'UNAVAILABLE' : null} />
+            <PropertyVideoGallery videos={property.videos} title={property.title} />
 
             <section className="rounded-none border bg-background shadow-sm">
               <div className="border-b px-4 py-4 md:px-5">
