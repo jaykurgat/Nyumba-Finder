@@ -1141,10 +1141,10 @@ export default function ListPropertyPage() {
                           <FormLabel className="flex items-center gap-2"><Video className="h-4 w-4 text-primary" />Property videos (optional)</FormLabel>
                           <FormControl>
                             <Textarea
-                              value={(field.value || []).join("\\n")}
-                              onChange={(event) => field.onChange(event.target.value.split(/\\r?\\n/).map((url) => url.trim()).filter(Boolean))}
+                              value={(field.value || []).join("\n")}
+                              onChange={(event) => field.onChange(event.target.value.split(/\r?\n/).map((url) => url.trim()).filter(Boolean))}
                               rows={3}
-                              placeholder={"Paste one video link per line\\nYouTube, Vimeo, or a direct MP4/WebM link"}
+                              placeholder={"Paste one video link per line\nYouTube, Vimeo, or a direct MP4/WebM link"}
                             />
                           </FormControl>
                           <FormDescription>Up to five public video links. YouTube, Vimeo and direct video files play on the property page; other links open safely on their source site. {(watchedVideos || []).length}/5 added.</FormDescription>
