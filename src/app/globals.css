@@ -151,4 +151,15 @@ iframe {
     max-width: 100%;
   }
 }
+/* Keep text headings above form controls visually separate from the control itself.
+   Clicking the actual field still focuses it, while checkbox/file labels stay clickable. */
+label:has(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select) {
+  pointer-events: none;
+  cursor: default;
+}
+
+label:has(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select) {
+  pointer-events: auto;
+  cursor: text;
+}
 
