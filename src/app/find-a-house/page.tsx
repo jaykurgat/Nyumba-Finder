@@ -101,7 +101,7 @@ export default function FindAHousePage() {
             <div className="mt-3 divide-y divide-[#e4e7df] border-y border-[#e4e7df]">
               <details className="py-4"><summary className="cursor-pointer font-medium">Can I find a house by town or neighbourhood?</summary><p className="mt-2 text-sm leading-6 text-muted-foreground">Yes. Add the locations you prefer using the suggestions in the form. You can prioritise several places, and you can enter a missing location for review.</p></details>
               <details className="py-4"><summary className="cursor-pointer font-medium">What if there are no suitable listings?</summary><p className="mt-2 text-sm leading-6 text-muted-foreground">Try broadening your budget or adding another nearby location. You can also browse available property listings directly. Do not assume a property is available until the advertiser confirms it.</p></details>
-              <details className="py-4"><summary className="cursor-pointer font-medium">Do I have to use the House Hunt assistance service?</summary><p className="mt-2 text-sm leading-6 text-muted-foreground">No. You can browse property listings directly. The guided House Hunt request is an optional assistance service shown in the form; it is listed at KSh 2,500, and submitting the form does not take payment.</p></details>
+              <details className="py-4"><summary className="cursor-pointer font-medium">Do I have to use the House Hunt assistance service?</summary><p className="mt-2 text-sm leading-6 text-muted-foreground">No. You can browse property listings directly. The optional House Hunt service shares five suitable property options. Its KSh 2,500 fee covers one viewing and is payable only after you view the property and decide to move in. The form does not collect payment.</p></details>
               <details className="py-4"><summary className="cursor-pointer font-medium">How can I avoid rental scams?</summary><p className="mt-2 text-sm leading-6 text-muted-foreground">Confirm the property and the advertiser's authority, verify the rent and terms, and view the home or request a live walkthrough before paying. Read our <Link href="/info/safety-scams" className="font-medium text-[#53694b] underline underline-offset-4">rental safety guidance</Link> for more precautions.</p></details>
             </div>
           </article>
@@ -122,3 +122,4 @@ export default function FindAHousePage() {
     </>
   );
 }
+

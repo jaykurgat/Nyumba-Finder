@@ -96,6 +96,7 @@ const pages = {
     sections: [
       ['Use of the website', 'Use NyumbaFinder lawfully and do not interfere with the website, misuse its services or attempt to access systems or information you are not authorised to access.'],
       ['Listings', 'Property information should be accurate and submitted only when you have the right or permission to publish it.'],
+      ['House Hunt assistance', 'NyumbaFinder will share five suitable property options for you to choose from. The KSh 2,500 House Hunt service fee covers one viewing. It is payable only after you have viewed the property and decided to move in. Property availability is confirmed before a viewing.'],
       ['Content and misuse', 'Do not copy, republish, scrape, manipulate or redistribute website content in a way that violates applicable law or the rights of NyumbaFinder or third parties.'],
       ['Changes', 'NyumbaFinder may update features, listings and these terms as the platform develops. Continued use of the website after changes means you should review the updated terms.'],
     ],
@@ -173,7 +174,7 @@ export default async function InfoPage({ params }: { params: Promise<{ slug: str
         )}
 
         <p className="pt-3 text-xs text-muted-foreground">
-          Last updated: October 5, 2026
+          Last updated: {slug === 'terms' ? 'November 29, 2026' : 'October 5, 2026'}
         </p>
       </div>
     </div>

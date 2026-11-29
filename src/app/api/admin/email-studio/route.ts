@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/require-admin";
 import { getEmailStudioState, saveEmailStudioState, renderPremiumEmail, type EmailTemplate } from "@/lib/email-studio";
 import { sendAuthEmail } from "@/lib/auth-email";
 import { prisma } from "@/lib/prisma";
+import { sanitizeEmailBodyHtml } from "@/lib/email-body-format";
 
 export const runtime = "nodejs";
 const templateSchema = z.object({
@@ -31,8 +32,8 @@ export async function POST(request: NextRequest) {
     const state = await getEmailStudioState();
     if (action === "save" || action === "publish") {
       const parsed = z.array(templateSchema).length(8).safeParse(body.templates);
-      if (!parsed.success || new Set(parsed.data?.map(t=>t.key)).size !== 2) return NextResponse.json({message:"Check each template and its required fields."},{status:400});
-      const templates = parsed.data as EmailTemplate[];
+      if (!parsed.success || new Set(parsed.data?.map(t=>t.key)).size !== 8) return NextResponse.json({message:"Check each template and its required fields."},{status:400});
+      const templates = (parsed.data as EmailTemplate[]).map((template) => ({ ...template, body: sanitizeEmailBodyHtml(template.body) }));
       const next = { ...state, drafts: templates, ...(action === "publish" ? { published: templates, publishedAt: new Date().toISOString() } : {}) };
       await saveEmailStudioState(next);
       await prisma.auditLog.create({data:{action: action === "publish" ? "EMAIL_TEMPLATES_PUBLISHED" : "EMAIL_TEMPLATES_SAVED",entityType:"EmailTemplate",details:{keys:templates.map(t=>t.key)}}}).catch(()=>undefined);
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
       const parsed = templateSchema.safeParse(body.template);
       const to = typeof body.to === "string" ? body.to.trim().slice(0,254) : "";
       if (!parsed.success || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return NextResponse.json({message:"Enter a valid test recipient and check the template."},{status:400});
-      const rendered = renderPremiumEmail(parsed.data as EmailTemplate, sample);
+      const rendered = renderPremiumEmail({ ...(parsed.data as EmailTemplate), body: sanitizeEmailBodyHtml((parsed.data as EmailTemplate).body) }, sample);
       await sendAuthEmail({to,subject:"[Preview] "+rendered.subject,html:rendered.html,text:rendered.text});
       return NextResponse.json({message:"Test email accepted by Resend."});
     }
@@ -54,3 +55,4 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({message:"Could not complete the email action. Check email configuration and try again."},{status:500});
   }
 }
+

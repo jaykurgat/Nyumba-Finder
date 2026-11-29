@@ -304,7 +304,7 @@ export default function FindAHousePage() {
             <p className="mt-3 max-w-2xl leading-7 text-[#606a5d]">Thanks, {form.name}. We've received your house-hunting request. A NyumbaFinder representative will reach out to discuss suitable options and the next steps.</p>
             <div className="mt-5 rounded-none border border-[#d7dfd0] bg-white p-4 sm:p-5">
               <p className="text-sm font-semibold text-[#33432f]">Your House Hunt service · KSh 2,500</p>
-              <p className="mt-2 text-sm leading-6 text-[#606a5d]">Includes up to five WhatsApp video previews of suitable properties, subject to availability, plus help coordinating viewings. No payment has been taken through this form; your representative will explain the next steps.</p>
+              <p className="mt-2 text-sm leading-6 text-[#606a5d]">We’ll share five suitable property options for you to choose from. KSh 2,500 covers one viewing, and you pay only after viewing the property and deciding to move in. No payment is taken through this form.</p>
             </div>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <span className="rounded-full border border-[#d7dfd0] bg-white px-4 py-2 text-sm font-medium text-[#33432f]">Reference {result.reference}</span>
@@ -494,13 +494,13 @@ export default function FindAHousePage() {
               <section className="animate-in fade-in duration-300">
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Almost there</p>
                 <h2 className="mt-2 text-2xl font-semibold tracking-tight">How can we reach you?</h2>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">A representative will review your requirements and contact you about suitable homes. The House Hunt service costs KSh 2,500.</p>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">A representative will review your requirements and contact you about five suitable property options. The KSh 2,500 service fee covers one viewing and is payable only after you have viewed the property and decided to move in.</p>
                 <div className="mt-5 rounded-none border border-[#dce4d5] bg-[#f5f6f0] p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold text-[#33432f]">House Hunt assistance</p><span className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-[#405638]">KSh 2,500</span></div>
                   <ul className="mt-3 space-y-2 text-sm leading-6 text-[#53634d]">
-                    <li className="flex gap-2"><Check className="mt-1 h-4 w-4 shrink-0" />Up to five WhatsApp video previews of suitable properties, subject to availability.</li>
-                    <li className="flex gap-2"><Check className="mt-1 h-4 w-4 shrink-0" />Property details and help coordinating viewings.</li>
-                    <li className="flex gap-2"><Check className="mt-1 h-4 w-4 shrink-0" />A representative will contact you to discuss next steps.</li>
+                    <li className="flex gap-2"><Check className="mt-1 h-4 w-4 shrink-0" />Five suitable property options to choose from.</li>
+                    <li className="flex gap-2"><Check className="mt-1 h-4 w-4 shrink-0" />One viewing is covered by the fee; pay only after viewing and deciding to move in.</li>
+                    <li className="flex gap-2"><Check className="mt-1 h-4 w-4 shrink-0" />We confirm availability before coordinating the viewing.</li>
                   </ul>
                   <p className="mt-3 text-xs leading-5 text-[#687164]">This form records your interest; it does not collect payment. Any premium viewing or transport arrangements are discussed separately.</p>
                 </div>
@@ -527,7 +527,7 @@ export default function FindAHousePage() {
           <div className="sticky top-6 rounded-none border border-[#e0e4da] bg-[#f5f6f0] p-5">
             <div className="flex h-11 w-11 items-center justify-center rounded-none bg-white text-[#53694b]"><Heart className="h-5 w-5" /></div>
             <h2 className="mt-5 text-lg font-semibold tracking-tight">A search built around you.</h2>
-            <p className="mt-2 text-sm leading-6 text-[#626b5e]">Share your requirements. A representative can help narrow the options and arrange WhatsApp video previews of suitable homes.</p>
+            <p className="mt-2 text-sm leading-6 text-[#626b5e]">Share your requirements and a representative will help you choose from five suitable property options and coordinate a viewing.</p>
             <div className="mt-6 space-y-4">
               <div className="flex gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none bg-white text-[#53694b]"><Search className="h-4 w-4" /></span><div><p className="text-sm font-medium">Relevant homes first</p><p className="mt-1 text-xs leading-5 text-[#687164]">Recommendations use your location and rent range.</p></div></div>
               <div className="flex gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none bg-white text-[#53694b]"><MessageCircle className="h-4 w-4" /></span><div><p className="text-sm font-medium">Real human help</p><p className="mt-1 text-xs leading-5 text-[#687164]">Get help shortlisting homes and coordinating video previews.</p></div></div>
@@ -540,3 +540,4 @@ export default function FindAHousePage() {
     </main>
   );
 }
+

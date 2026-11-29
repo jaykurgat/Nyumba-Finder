@@ -22,7 +22,7 @@ function emailVariables(request: HouseRequestNotice): Record<string, string> {
 
 function requestSummary(request: HouseRequestNotice) {
   return [
-    "Service: House Hunt assistance (KSh 2,500; up to five WhatsApp video previews subject to availability)",
+    "House Hunt service: KSh 2,500 for one viewing; five suitable property options to choose from. The fee is payable only after viewing and deciding to move in.",
     "Request: " + request.reference, "Name: " + request.name,
     "Phone: " + request.phone, "Email: " + (request.email || "Not provided"),
     "House: " + request.propertyType + (request.bedrooms > 0 ? " · " + request.bedrooms + " bedroom(s)" : ""),
@@ -100,7 +100,7 @@ export async function notifyHouseRequest(request: HouseRequestNotice) {
     emailTasks.push(sendEmail(
       request.email,
       "We've received your NyumbaFinder house request · " + request.reference,
-      "Hi " + request.name + ",\n\nThank you for telling NyumbaFinder what you're looking for. Your House Hunt request has been received. The service fee is KSh 2,500 and includes up to five WhatsApp video previews of suitable properties, subject to availability, plus help coordinating viewings. No payment has been taken through the form. A representative will contact you about next steps.\n\n" +
+      "Hi " + request.name + ",\n\nThank you for telling NyumbaFinder what you're looking for. Your House Hunt request has been received. We'll share five suitable property options for you to choose from. The service fee is KSh 2,500 and covers one viewing. You pay only after viewing the property and deciding to move in. Our team will contact you about next steps.\n\n" +
       details + "\n\nYou can browse your suggested matches on the confirmation page. Property availability must be confirmed before any viewing. Premium viewing assistance and transport, if requested, are discussed separately.\n\nNyumbaFinder",
       "house_request_client", emailVariables(request),
     ));
@@ -127,3 +127,4 @@ export async function notifyHouseRequest(request: HouseRequestNotice) {
     whatsappConfigured: Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID && adminWhatsApp && adminTemplate),
   };
 }
+
