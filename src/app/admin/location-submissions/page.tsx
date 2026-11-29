@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { downloadAdminCsv } from '@/lib/admin-csv';
 
 type CountyOption = { id: string; name: string };
 type TownOption = { id: string; name: string; level: string; countyId: string };
@@ -115,7 +116,7 @@ export default function LocationSubmissionsPage() {
               Correct spelling, type, county and parent town/city before approval. Only approved locations become public verified suggestions; property listings remain independent of this review.
             </p>
           </div>
-          <button onClick={() => void load()} className="border bg-background px-4 py-2 text-sm" disabled={loading}>Refresh</button>
+          <div className="flex gap-2"><button type="button" onClick={() => downloadAdminCsv('nyumbafinder-location-submissions.csv',['Name','Type','County','Parent location','Submitted'],locations.map(location=>[location.name,location.level,location.county.name,location.parent?.name,location.createdAt]))} disabled={!locations.length} className="rounded-md border bg-background px-3 py-2 text-xs font-semibold disabled:opacity-40">Export CSV</button><button onClick={() => void load()} className="border bg-background px-4 py-2 text-sm" disabled={loading}>Refresh</button></div>
         </div>
         {error && <p role="alert" className="mt-5 border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
         {notice && <p role="status" className="mt-5 border bg-background p-3 text-sm">{notice}</p>}
@@ -164,3 +165,4 @@ export default function LocationSubmissionsPage() {
     </main>
   );
 }
+
