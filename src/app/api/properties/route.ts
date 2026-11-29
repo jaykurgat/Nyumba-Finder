@@ -46,6 +46,7 @@ const toProperty = (data: {
   securityDeposit: (data as any).securityDeposit ?? undefined,
   maxGuests: (data as any).maxGuests ?? undefined,
   images: data.images,
+  videos: (data as any).videos ?? [],
   bedrooms: data.bedrooms,
   bathrooms: data.bathrooms,
   area: data.sizeSqm ?? undefined,
@@ -323,6 +324,10 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ message: 'Invalid amenities data.' }, { status: 400 });
         }
       }
+      if (typeof rawData.videos === 'string' && rawData.videos) {
+        try { rawData.videos = JSON.parse(rawData.videos); }
+        catch { return NextResponse.json({ message: 'Invalid video links.' }, { status: 400 }); }
+      }
     } else {
       Object.assign(rawData, await request.json());
     }
@@ -346,6 +351,8 @@ export async function POST(request: NextRequest) {
       : Math.max(1, Math.trunc(getNumber(rawData.bathrooms, 1)));
     const sizeSqm = getOptionalNumber(rawData.area);
     const amenities = getStringArray(rawData.amenities);
+    const videos = getStringArray(rawData.videos).map((value) => value.trim()).filter(Boolean);
+    if (videos.length > 5 || videos.some((value) => { try { return !['http:', 'https:'].includes(new URL(value).protocol) || value.length > 2048; } catch { return true; } })) return NextResponse.json({ message: 'Add up to five valid HTTP or HTTPS video links.' }, { status: 400 });
     const phoneNumber = getOptionalString(rawData.phoneNumber);
     const requestedPartnerContactId = getOptionalString(rawData.partnerContactId);
     const canSetPartnerContact = admin || (!!user && new Set([
@@ -446,7 +453,7 @@ export async function POST(request: NextRequest) {
       const created = await tx.property.create({
         data: {
           ownerId: user?.id ?? null,
-          title, description, location, price, listingType, pricePeriod, shortStayMinNights, shortStayMaxNights, cleaningFee, securityDeposit, maxGuests, bedrooms, bathrooms, sizeSqm, amenities, images: [], phoneNumber, propertyCategory, propertyType, status: 'ACTIVE',
+          title, description, location, price, listingType, pricePeriod, shortStayMinNights, shortStayMaxNights, cleaningFee, securityDeposit, maxGuests, bedrooms, bathrooms, sizeSqm, amenities, images: [], videos, phoneNumber, propertyCategory, propertyType, status: 'ACTIVE',
           ...(canSetPartnerContact ? { partnerContactId: resolvedPartnerContactId ?? null } : {}),
           latitude,
           longitude,
