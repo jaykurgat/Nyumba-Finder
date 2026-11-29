@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { BarChart3, CalendarDays, Sparkles } from 'lucide-react';
+import { downloadAdminCsv } from '@/lib/admin-csv';
 
 type Promotion = {
   id: string; package: string; status: string; boost: number; targetLocation: string | null; targetType: string | null;
@@ -71,7 +72,7 @@ export default function AdminPromotions() {
           <div className="flex items-end md:col-span-3"><button className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm"><Sparkles className="h-4 w-4" />Create sponsored placement</button></div>
         </form>
         {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
-        <div className="mt-8 grid gap-3 md:grid-cols-3"><div className="rounded-2xl border bg-background p-5 shadow-sm"><Sparkles className="h-5 w-5 text-primary" /><p className="mt-4 text-sm font-semibold">Premium visibility</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Sponsored placement is clearly labeled and receives a controlled ranking boost.</p></div><div className="rounded-2xl border bg-background p-5 shadow-sm"><BarChart3 className="h-5 w-5 text-primary" /><p className="mt-4 text-sm font-semibold">Measure performance</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Track impressions, clicks and click-through rate for each promotion.</p></div><div className="rounded-2xl border bg-background p-5 shadow-sm"><CalendarDays className="h-5 w-5 text-primary" /><p className="mt-4 text-sm font-semibold">Time-controlled</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Set a defined start and end date for every promotion.</p></div></div><div className="mt-8 overflow-x-auto rounded-2xl border bg-background shadow-sm">
+        <div className="mt-8 grid gap-3 md:grid-cols-3"><div className="rounded-2xl border bg-background p-5 shadow-sm"><Sparkles className="h-5 w-5 text-primary" /><p className="mt-4 text-sm font-semibold">Premium visibility</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Sponsored placement is clearly labeled and receives a controlled ranking boost.</p></div><div className="rounded-2xl border bg-background p-5 shadow-sm"><BarChart3 className="h-5 w-5 text-primary" /><p className="mt-4 text-sm font-semibold">Measure performance</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Track impressions, clicks and click-through rate for each promotion.</p></div><div className="rounded-2xl border bg-background p-5 shadow-sm"><CalendarDays className="h-5 w-5 text-primary" /><p className="mt-4 text-sm font-semibold">Time-controlled</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Set a defined start and end date for every promotion.</p></div></div><div className="mt-8 flex items-center justify-end rounded-t-xl border border-b-0 bg-white px-3 py-2"><button type="button" disabled={!promotions.length} onClick={()=>downloadAdminCsv('nyumbafinder-promotions.csv',['Property','Location','Package','Boost','Target location','Target type','Period starts','Period ends','Impressions','Clicks','CTR','Status'],promotions.map(p=>[p.property.title,p.property.location,p.package,p.boost,p.targetLocation,p.targetType,p.startsAt,p.endsAt,p.metrics?.impressions??0,p.metrics?.clicks??0,((p.metrics?.ctr??0)*100).toFixed(1)+'%',p.status]))} className="rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-40">Export CSV</button></div><div className="overflow-x-auto rounded-b-2xl border bg-background shadow-sm">
           <table className="w-full min-w-[950px] text-sm">
             <thead className="border-b bg-muted/40 text-left"><tr><th className="p-3">Property</th><th className="p-3">Package</th><th className="p-3">Boost</th><th className="p-3">Target</th><th className="p-3">Period</th><th className="p-3">Performance</th><th className="p-3">Status</th></tr></thead>
             <tbody className="divide-y">
@@ -84,3 +85,4 @@ export default function AdminPromotions() {
     </main>
   );
 }
+
