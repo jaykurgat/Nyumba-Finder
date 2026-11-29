@@ -44,7 +44,7 @@ export function Footer() {
           ))}
         </div>
         <div className="mt-8 flex flex-col gap-2 border-t border-white/15 pt-5 text-[11px] text-white/55 sm:flex-row sm:items-center sm:justify-between">
-          <span>&copy; {currentYear} NyumbaFinder. All rights reserved.</span><span>Made for the way Kenya finds home.</span><a href="https://www.linkedin.com/in/james-kurgat" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-white">Built by James Kurgat <span aria-hidden="true">↗</span></a>
+          <span>&copy; {currentYear} NyumbaFinder. All rights reserved.</span><span>Made for the way Kenya finds home.</span><a href="https://www.linkedin.com/in/james-kurgat" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-white">Founder: James Kurgat <span aria-hidden="true">↗</span></a>
         </div>
       </div>
     </footer>
