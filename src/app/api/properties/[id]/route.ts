@@ -31,7 +31,7 @@ const toProperty = (data: any): Property => ({
   price: data.price, listingType: data.listingType ?? 'FOR_RENT', pricePeriod: data.pricePeriod ?? 'MONTH',
   shortStayMinNights: data.shortStayMinNights ?? undefined, shortStayMaxNights: data.shortStayMaxNights ?? undefined,
   cleaningFee: data.cleaningFee ?? undefined, securityDeposit: data.securityDeposit ?? undefined, maxGuests: data.maxGuests ?? undefined,
-  images: data.images, bedrooms: data.bedrooms, bathrooms: data.bathrooms,
+  images: data.images, videos: data.videos ?? [], bedrooms: data.bedrooms, bathrooms: data.bathrooms,
   area: data.area ?? undefined, amenities: data.amenities, phoneNumber: data.phoneNumber ?? undefined,
   propertyCategory: data.propertyCategory === 'RESIDENTIAL' && data.propertyType === 'Land' ? 'LAND' : data.propertyCategory ?? (data.propertyType === 'Land' ? 'LAND' : 'RESIDENTIAL'), propertyType: data.propertyType ?? 'Apartment', status: data.status,
   availability: data.availability ?? 'AVAILABLE',
@@ -222,6 +222,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       if (rawData.amenities) {
         rawData.amenities = JSON.parse(String(rawData.amenities));
       }
+      if (typeof rawData.videos === 'string') {
+        try { rawData.videos = JSON.parse(rawData.videos); }
+        catch { return NextResponse.json({ message: 'Invalid video links.' }, { status: 400 }); }
+      }
     } else {
       Object.assign(rawData, await request.json());
     }
@@ -305,6 +309,11 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if ('area' in rawData) data.sizeSqm = getOptionalNumber(rawData.area) ?? null;
     if ('amenities' in rawData) data.amenities = getStringArray(rawData.amenities);
     if ('images' in rawData && !uploadedImages.length) data.images = getStringArray(rawData.images);
+    if ('videos' in rawData) {
+      const videos = getStringArray(rawData.videos).map((value) => value.trim()).filter(Boolean);
+      if (videos.length > 5 || videos.some((value) => { try { return !['http:', 'https:'].includes(new URL(value).protocol) || value.length > 2048; } catch { return true; } })) return NextResponse.json({ message: 'Add up to five valid HTTP or HTTPS video links.' }, { status: 400 });
+      data.videos = videos;
+    }
 
     let retainedImageUrls: string[] | null = null;
     let requestedImageOrder: ({ type: 'existing'; url: string } | { type: 'upload'; index: number })[] | null = null;
