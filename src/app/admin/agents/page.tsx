@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, BadgeCheck, Building2, Check, Clock3, MapPin, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { downloadAdminCsv } from "@/lib/admin-csv";
 
 type Agent = {
   id: string; name: string; businessName: string | null; email: string; phone: string;
@@ -31,6 +32,7 @@ export default function AdminAgentsPage() {
   const [busyId, setBusyId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -62,7 +64,7 @@ export default function AdminAgentsPage() {
     } finally { setBusyId(""); }
   }
 
-  const filtered = filter === "ALL" ? agents : agents.filter((agent) => agent.status === filter);
+  const filtered = (filter === "ALL" ? agents : agents.filter((agent) => agent.status === filter)).filter((agent) => !query.trim() || [agent.name, agent.businessName, agent.email, agent.phone, ...agent.coverageCounties, ...agent.coverageTowns, ...agent.coverageAreas].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const counts = ["PENDING", "APPROVED", "SUSPENDED", "REJECTED"].map((status) => ({ status, count: agents.filter((agent) => agent.status === status).length }));
 
   return (
@@ -79,26 +81,12 @@ export default function AdminAgentsPage() {
         {message && <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</p>}
         {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
         <div className="mt-6 flex flex-wrap gap-2">{[["PENDING","Pending review"],["APPROVED","Approved"],["SUSPENDED","Suspended"],["REJECTED","Rejected"],["ALL","All applications"]].map(([value,label]) => <button key={value} onClick={() => setFilter(value)} className={"rounded-full border px-3.5 py-2 text-sm transition " + (filter === value ? "border-[#6d8163] bg-[#eaf0e5] font-medium text-[#40563a]" : "border-[#e0e5dc] bg-white text-[#6a7566] hover:bg-[#f4f6f1]")}>{label}</button>)}</div>
-        <div className="mt-4 space-y-4">
-          {loading ? <div className="rounded-2xl border border-[#e3e8df] bg-white p-10 text-center text-sm text-[#71806c]">Loading agent applications…</div> :
-            filtered.length === 0 ? <div className="rounded-2xl border border-dashed border-[#d7dfd1] bg-white p-10 text-center"><Building2 className="mx-auto h-7 w-7 text-[#8b9a82]" /><p className="mt-3 font-medium">No applications in this view</p><p className="mt-1 text-sm text-[#778171]">New agent applications will appear here.</p></div> :
-            filtered.map((agent) => <article key={agent.id} className="rounded-2xl border border-[#e3e8df] bg-white p-5 shadow-[0_2px_10px_rgba(28,43,28,0.025)] sm:p-6">
-              <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eff3eb] text-[#53694b]"><Building2 className="h-5 w-5" /></span><div><h3 className="font-semibold">{agent.name}{agent.businessName ? <span className="font-normal text-[#71806c]"> · {agent.businessName}</span> : null}</h3><p className="mt-1 text-sm text-[#687465]">{agent.agentType} · {agent.email}</p><p className="mt-1 text-sm text-[#687465]">{agent.phone}{agent.whatsapp ? " · WhatsApp " + agent.whatsapp : ""}</p></div></div><span className={"inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium " + (statusStyle[agent.status] || statusStyle.PENDING)}>{agent.status === "APPROVED" ? <BadgeCheck className="h-3.5 w-3.5" /> : <Clock3 className="h-3.5 w-3.5" />}{agent.status}</span></div>
-              <div className="mt-5 grid gap-4 md:grid-cols-2">
-                <div className="rounded-xl bg-[#f7f8f5] p-4"><p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#75816e]"><MapPin className="h-3.5 w-3.5" /> Coverage</p><p className="mt-2 text-sm font-medium">{agent.coverageCounties.join(", ") || "No counties supplied"}</p>{agent.coverageTowns.length > 0 && <p className="mt-1 text-sm text-[#6d7868]">Towns: {agent.coverageTowns.join(", ")}</p>}{agent.coverageAreas.length > 0 && <p className="mt-1 text-sm text-[#6d7868]">Estates: {agent.coverageAreas.join(", ")}</p>}</div>
-                <div className="rounded-xl bg-[#f7f8f5] p-4"><p className="text-xs font-semibold uppercase tracking-wide text-[#75816e]">Property fit</p><p className="mt-2 text-sm">{agent.propertyTypes.join(", ")}</p><p className="mt-1 text-sm text-[#6d7868]">{rent(agent.minRent)} – {rent(agent.maxRent)} monthly</p><p className="mt-1 text-sm text-[#6d7868]">{agent.canVideoPreview ? "Can provide video previews" : "Video previews not confirmed"} · {agent._count.notifications} requests notified</p></div>
-              </div>
-              {agent.notes && <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#606c5e]"><span className="font-medium">Notes: </span>{agent.notes}</p>}
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0e9] pt-4"><p className="text-xs text-[#859080]">Applied {new Date(agent.createdAt).toLocaleDateString()}</p><div className="flex flex-wrap gap-2">
-                {agent.status !== "APPROVED" && <Button disabled={busyId === agent.id} onClick={() => void changeStatus(agent, "APPROVED")} className="rounded-xl bg-[#53694b] hover:bg-[#43563c]"><Check className="mr-1.5 h-4 w-4" />Approve</Button>}
-                {agent.status !== "REJECTED" && agent.status !== "APPROVED" && <Button disabled={busyId === agent.id} variant="outline" onClick={() => void changeStatus(agent, "REJECTED")} className="rounded-xl border-[#e0e5dc]"><X className="mr-1.5 h-4 w-4" />Reject</Button>}
-                {agent.status === "APPROVED" && <Button disabled={busyId === agent.id} variant="outline" onClick={() => void changeStatus(agent, "SUSPENDED")} className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50">Pause agent</Button>}
-                {agent.status === "SUSPENDED" && <Button disabled={busyId === agent.id} onClick={() => void changeStatus(agent, "APPROVED")} className="rounded-xl bg-[#53694b] hover:bg-[#43563c]"><Check className="mr-1.5 h-4 w-4" />Reactivate</Button>}
-              </div></div>
-            </article>)
-          }
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-t-xl border border-[#e3e8df] bg-white p-3"><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search agent, email, phone or coverage…" className="h-9 w-full max-w-sm rounded-lg border border-[#e0e5dc] px-3 text-xs"/><div className="flex items-center gap-3"><span className="text-xs text-[#71806c]">{filtered.length} results</span><button type="button" disabled={!filtered.length} onClick={() => downloadAdminCsv('nyumbafinder-agents.csv',['Name','Business','Type','Email','Phone','WhatsApp','Counties','Towns','Areas','Property types','Min rent','Max rent','Video preview','Requests notified','Status','Applied','Notes'],filtered.map(agent=>[agent.name,agent.businessName,agent.agentType,agent.email,agent.phone,agent.whatsapp,agent.coverageCounties.join('; '),agent.coverageTowns.join('; '),agent.coverageAreas.join('; '),agent.propertyTypes.join('; '),agent.minRent,agent.maxRent,agent.canVideoPreview?'Yes':'No',agent._count.notifications,agent.status,agent.createdAt,agent.notes]))} className="rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-40">Export CSV</button></div></div>
+        <div className="overflow-x-auto rounded-b-xl border border-t-0 border-[#e3e8df] bg-white">
+          {loading ? <div className="p-8 text-center text-sm text-[#71806c]">Loading agent applications…</div> : <table className="w-full min-w-[1120px] text-left text-xs"><thead className="border-b bg-[#f5f7f3] text-[10px] uppercase tracking-wide text-[#718076]"><tr>{["Agent", "Contact", "Coverage", "Property fit", "Notified", "Applied", "Status", "Review"].map(label=><th key={label} className="px-3 py-2.5">{label}</th>)}</tr></thead><tbody className="divide-y divide-[#edf0ea]">{filtered.map(agent=><tr key={agent.id} className="hover:bg-[#fbfcfa]"><td className="px-3 py-2.5"><p className="font-semibold">{agent.name}</p><p className="mt-0.5 text-[10px] text-[#788279]">{agent.businessName || agent.agentType}</p></td><td className="px-3 py-2.5"><a className="text-[#405f49] hover:underline" href={'mailto:'+agent.email}>{agent.email}</a><p className="mt-0.5 text-[10px] text-[#788279]">{agent.phone}</p></td><td className="max-w-[180px] px-3 py-2.5"><p className="truncate" title={agent.coverageCounties.join(', ')}>{agent.coverageCounties.join(', ')||'No counties supplied'}</p><details className="mt-1"><summary className="cursor-pointer text-[10px] text-[#627660]">More coverage</summary><p className="mt-1 text-[10px] text-[#788279]">Towns: {agent.coverageTowns.join(', ')||'—'}<br/>Areas: {agent.coverageAreas.join(', ')||'—'}</p></details></td><td className="max-w-[190px] px-3 py-2.5"><p className="truncate" title={agent.propertyTypes.join(', ')}>{agent.propertyTypes.join(', ')||'Any type'}</p><p className="mt-0.5 whitespace-nowrap text-[10px] text-[#788279]">{rent(agent.minRent)}–{rent(agent.maxRent)} / month</p></td><td className="px-3 py-2.5">{agent._count.notifications}</td><td className="whitespace-nowrap px-3 py-2.5">{new Date(agent.createdAt).toLocaleDateString()}</td><td className="px-3 py-2.5"><span className={'inline-flex rounded-full border px-2 py-1 text-[10px] font-semibold '+(statusStyle[agent.status]||statusStyle.PENDING)}>{agent.status}</span></td><td className="whitespace-nowrap px-3 py-2.5"><div className="flex items-center gap-1.5">{agent.status !== 'APPROVED' && <button disabled={busyId===agent.id} onClick={()=>void changeStatus(agent,'APPROVED')} className="rounded-md bg-[#53694b] px-2 py-1.5 text-[10px] font-semibold text-white disabled:opacity-40">{agent.status==='SUSPENDED'?'Reactivate':'Approve'}</button>}{agent.status!=='REJECTED'&&agent.status!=='APPROVED'&&<button disabled={busyId===agent.id} onClick={()=>void changeStatus(agent,'REJECTED')} className="rounded-md border px-2 py-1.5 text-[10px]">Reject</button>}{agent.status==='APPROVED'&&<button disabled={busyId===agent.id} onClick={()=>void changeStatus(agent,'SUSPENDED')} className="rounded-md border border-rose-200 px-2 py-1.5 text-[10px] text-rose-700">Pause</button>}</div><details className="mt-1"><summary className="cursor-pointer text-[10px] text-[#788279]">Notes & extras</summary><p className="mt-1 max-w-xs whitespace-pre-wrap text-[10px] text-[#647064]">{agent.notes||'No notes'} · {agent.canVideoPreview?'Video preview available':'Video preview not confirmed'} · WhatsApp {agent.whatsapp||'—'}</p></details></td></tr>)}{!filtered.length&&<tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-[#788279]">No applications in this view.</td></tr>}</tbody></table>}
         </div>
       </div>
     </main>
   );
 }
+
