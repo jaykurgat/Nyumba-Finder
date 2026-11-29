@@ -14,10 +14,13 @@ const colors = [
   { name: "Alert red", value: "#c93e36" },
 ];
 const sizes = [
+  { label: "10 px", value: "1" },
   { label: "13 px", value: "2" },
   { label: "16 px", value: "3" },
   { label: "18 px", value: "4" },
   { label: "24 px", value: "5" },
+  { label: "28 px", value: "6" },
+  { label: "32 px", value: "7" },
 ];
 
 type Props = { templateKey: string; value: string; onChange: (value: string) => void };
@@ -79,6 +82,7 @@ export default function RichEmailBodyEditor({ templateKey, value, onChange }: Pr
       </select>
       <div className="flex items-center gap-1 px-1" aria-label="Text color">
         {colors.map((color) => <button key={color.value} type="button" title={color.name} aria-label={`Set text color: ${color.name}`} onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand("foreColor", color.value)} className="h-5 w-5 rounded-full border border-black/10 transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86a08a] focus-visible:ring-offset-1" style={{ backgroundColor: color.value }} />)}
+        <label title="Choose any text color" className="relative ml-1 inline-flex h-6 w-6 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-[#d6dbd2] text-[10px] font-bold text-[#526456]">＋<input type="color" aria-label="Choose custom text color" defaultValue="#244c2c" onMouseDown={rememberSelection} onChange={(event) => runCommand("foreColor", event.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" /></label>
       </div>
       <span className="mx-1 h-5 w-px bg-[#e1e7df]" aria-hidden="true" />
       <button type="button" title="Add secure link" aria-label="Add secure link" onMouseDown={(event) => event.preventDefault()} onClick={addLink} className="inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-[#526456] transition hover:bg-[#edf3ec] hover:text-[#244c2c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86a08a]"><Link2 className="h-4 w-4" /></button>
@@ -111,4 +115,3 @@ export default function RichEmailBodyEditor({ templateKey, value, onChange }: Pr
     <p className="border-t border-[#f0f2ee] bg-[#fbfcfa] px-3 py-2 text-[10px] leading-4 text-[#7a867c]">Select text, then apply formatting. Pasted content is added as clean text for a consistent email style.</p>
   </div>;
 }
-
