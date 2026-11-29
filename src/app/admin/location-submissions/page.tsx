@@ -127,11 +127,7 @@ export default function LocationSubmissionsPage() {
               const townOptions = towns.filter((town) => town.countyId === location.editCountyId);
               const isTown = ['TOWN', 'CITY'].includes(location.editLevel);
               return (
-                <article key={location.id} className="p-5">
-                  <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-                    <div><h2 className="font-semibold">Review submitted location</h2><p className="mt-1 text-xs text-muted-foreground">Originally submitted as “{location.name}” · {new Date(location.createdAt).toLocaleString()}</p></div>
-                    <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">Pending review</span>
-                  </div>
+                <details key={location.id} className="group"><summary className="grid cursor-pointer list-none grid-cols-[minmax(190px,1.5fr)_minmax(100px,.7fr)_minmax(160px,1fr)_minmax(150px,1fr)_auto] items-center gap-4 px-4 py-3 text-sm hover:bg-muted/30 [&::-webkit-details-marker]:hidden"><span className="truncate font-semibold">{location.name}</span><span className="text-muted-foreground">{location.level.toLowerCase()}</span><span className="truncate text-muted-foreground">{location.county.name}{location.parent ? ` · ${location.parent.name}` : ""}</span><span className="text-xs text-muted-foreground">{new Date(location.createdAt).toLocaleString()}</span><span className="flex items-center gap-2"><span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800">Pending</span><span className="text-muted-foreground transition-transform group-open:rotate-180">⌄</span></span></summary><article className="border-t bg-muted/10 px-4 py-4"><div className="mb-3 flex items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Review and correct the submitted location</p><span className="text-xs text-muted-foreground">Submitted {new Date(location.createdAt).toLocaleString()}</span></div>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <label className="block text-xs font-medium">Corrected location name
                       <input value={location.editName} onChange={(event) => edit(location.id, 'editName', event.target.value)} maxLength={100} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 text-sm" />
@@ -157,7 +153,7 @@ export default function LocationSubmissionsPage() {
                     <button disabled={busyId === location.id} onClick={() => void review(location, 'reject')} className="rounded-md border px-4 py-2 text-sm disabled:opacity-50">Reject</button>
                     <button disabled={busyId === location.id} onClick={() => void review(location, 'approve')} className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50">{busyId === location.id ? 'Saving…' : 'Save changes & approve'}</button>
                   </div>
-                </article>
+                </article></details>
               );
             })}</div>}
         </section>
