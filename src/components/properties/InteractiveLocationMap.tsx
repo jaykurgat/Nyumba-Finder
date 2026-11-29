@@ -76,11 +76,14 @@ export function InteractiveLocationMap({
   showPinInstructions = true,
   onViewportChange,
 }: InteractiveLocationMapProps) {
+  const viewportRef = useRef<HTMLDivElement>(null);
   const [center, setCenter] = useState<MapPosition>(value ?? markers?.[0]?.position ?? KENYA_CENTER);
   const [zoom, setZoom] = useState(value ? initialZoom : markers?.length ? 11 : 6);
   const [draggingMarker, setDraggingMarker] = useState(false);
   const [draggingMap, setDraggingMap] = useState(false);
   const dragRef = useRef<{ pointerX: number; pointerY: number; centerPoint: { x: number; y: number } } | null>(null);
+  const touchPointsRef = useRef(new Map<number, { x: number; y: number }>());
+  const touchGestureRef = useRef<{ midpoint: { x: number; y: number }; centerPoint: { x: number; y: number } } | null>(null);
   const markerDragRef = useRef(false);
   const movedRef = useRef(false);
   const lastSelectedMarkerRef = useRef<string | null>(null);
@@ -115,6 +118,16 @@ export function InteractiveLocationMap({
       setZoom((current) => Math.max(current, 14));
     }
   }, [selectedMarkerId, markers]);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const keepTwoFingerMapGesture = (event: TouchEvent) => {
+      if (interactive && event.touches.length >= 2 && event.cancelable) event.preventDefault();
+    };
+    viewport.addEventListener("touchmove", keepTwoFingerMapGesture, { passive: false });
+    return () => viewport.removeEventListener("touchmove", keepTwoFingerMapGesture);
+  }, [interactive]);
 
   const centerPoint = useMemo(() => project(center, zoom), [center, zoom]);
   const markerPosition = value ?? center;
@@ -154,6 +167,19 @@ export function InteractiveLocationMap({
   }
 
   function finishPointer(event?: React.PointerEvent<HTMLDivElement>) {
+    if (event?.pointerType === "touch") {
+      touchPointsRef.current.delete(event.pointerId);
+      const remaining = [...touchPointsRef.current.values()];
+      if (remaining.length < 2) {
+        touchGestureRef.current = null;
+        if (!markerDragRef.current) setDraggingMap(false);
+      } else {
+        touchGestureRef.current = {
+          midpoint: { x: (remaining[0].x + remaining[1].x) / 2, y: (remaining[0].y + remaining[1].y) / 2 },
+          centerPoint: project(center, zoom),
+        };
+      }
+    }
     if (event && dragRef.current && movedRef.current) reportViewport(event.currentTarget);
     markerDragRef.current = false;
     dragRef.current = null;
@@ -164,8 +190,36 @@ export function InteractiveLocationMap({
   function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
     if (!interactive) return;
     if ((event.target as HTMLElement).closest("button, a")) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
     movedRef.current = false;
+
+    if (event.pointerType === "touch") {
+      const point = { x: event.clientX, y: event.clientY };
+      touchPointsRef.current.set(event.pointerId, point);
+      if (!markers?.length && onChange) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        const markerScreenX = rect.left + rect.width / 2 + markerOffset.x;
+        const markerScreenY = rect.top + rect.height / 2 + markerOffset.y;
+        if (Math.hypot(point.x - markerScreenX, point.y - markerScreenY) < 30) {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          markerDragRef.current = true;
+          setDraggingMarker(true);
+          return;
+        }
+      }
+      if (touchPointsRef.current.size >= 2) {
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        const points = [...touchPointsRef.current.values()];
+        touchGestureRef.current = {
+          midpoint: { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 },
+          centerPoint,
+        };
+        setDraggingMap(true);
+      }
+      return;
+    }
+
+    event.currentTarget.setPointerCapture(event.pointerId);
 
     const rect = event.currentTarget.getBoundingClientRect();
     const point = pointFromEvent(event);
@@ -188,6 +242,31 @@ export function InteractiveLocationMap({
 
   function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
     if (!interactive) return;
+
+    if (event.pointerType === "touch") {
+      if (!touchPointsRef.current.has(event.pointerId)) return;
+      touchPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (markerDragRef.current && onChange) {
+        movedRef.current = true;
+        const rect = event.currentTarget.getBoundingClientRect();
+        const point = pointFromEvent(event);
+        onChange(unproject({
+          x: centerPoint.x + point.x - rect.width / 2,
+          y: centerPoint.y + point.y - rect.height / 2,
+        }, zoom));
+        return;
+      }
+      const points = [...touchPointsRef.current.values()];
+      if (touchGestureRef.current && points.length >= 2) {
+        event.preventDefault();
+        const midpoint = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
+        const dx = midpoint.x - touchGestureRef.current.midpoint.x;
+        const dy = midpoint.y - touchGestureRef.current.midpoint.y;
+        if (Math.abs(dx) + Math.abs(dy) > 2) movedRef.current = true;
+        setCenter(unproject({ x: touchGestureRef.current.centerPoint.x - dx, y: touchGestureRef.current.centerPoint.y - dy }, zoom));
+      }
+      return;
+    }
 
     const rect = event.currentTarget.getBoundingClientRect();
 
@@ -233,12 +312,13 @@ export function InteractiveLocationMap({
   return (
     <div className={"relative overflow-hidden rounded-xl border bg-muted " + heightClassName + " " + className}>
       <div
+        ref={viewportRef}
         id="nyumba-map-viewport"
-        className={"absolute inset-0 touch-none select-none " + (interactive ? (draggingMarker || draggingMap ? "cursor-grabbing" : "cursor-grab") : "")}
+        className={"absolute inset-0 select-none touch-pan-y md:touch-none " + (interactive ? (draggingMarker || draggingMap ? "cursor-grabbing" : "cursor-grab") : "")}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishPointer}
-        onPointerCancel={() => finishPointer() }
+        onPointerCancel={finishPointer}
         onClick={handleMapClick}
         role={interactive ? "application" : undefined}
         aria-label={interactive ? "Interactive property location map" : "Property location map"}
@@ -281,7 +361,8 @@ export function InteractiveLocationMap({
 
         {interactive && showPinInstructions && (
           <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-background/95 px-3 py-2 text-xs font-medium shadow-sm backdrop-blur">
-            {value ? "Drag the pin to adjust the location" : "Drag the pin or tap the map to place it"}
+            <span className="block">{markers?.length ? "Select a marker to view a listing" : value ? "Drag the pin to adjust the location" : "Tap the map to place a pin"}</span>
+            <span className="mt-1 block text-[10px] font-normal text-muted-foreground md:hidden">Use two fingers to move the map; swipe elsewhere to scroll.</span>
           </div>
         )}
 
@@ -301,3 +382,4 @@ export function InteractiveLocationMap({
     </div>
   );
 }
+
