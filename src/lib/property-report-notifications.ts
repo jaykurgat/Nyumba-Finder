@@ -1,14 +1,9 @@
 import { prisma } from '@/lib/prisma';
 import { sendAuthEmail } from '@/lib/auth-email';
 import { SUPERLANDLORD_EMAILS } from '@/lib/listing-access';
+import { getEmailStudioState, renderPremiumEmail } from '@/lib/email-studio';
 
 type ReportInput = { id: string; type: string; description: string | null; propertyId: string };
-
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  })[character] as string);
-}
 
 function configuredAdminEmails() {
   return [...new Set([process.env.ADMIN_NOTIFICATION_EMAIL, process.env.ADMIN_EMAIL]
@@ -96,28 +91,24 @@ export async function notifyPropertyReport(report: ReportInput) {
   const results = await Promise.all([...emailTargets.entries()].map(async ([email, target]) => {
     const href = baseUrl + target.href;
     const roles = [...target.roles].join(', ');
-    const text = [
-      'A NyumbaFinder property report needs your attention.',
-      '',
-      summary.replaceAll(' · ', '\n'),
-      '',
-      'You are receiving this because you are a ' + roles + ' on NyumbaFinder.',
-      'Review: ' + href,
-      '',
-      'The reporter’s identity is not shared.',
-      'NyumbaFinder',
-    ].join('\n');
-    const html = '<div style="font-family:Arial,sans-serif;line-height:1.65;color:#26372d">' +
-      '<h2 style="margin:0 0 16px">A property report needs your attention</h2>' +
-      '<p style="margin:0 0 8px"><strong>Listing:</strong> ' + escapeHtml(property.title) + '</p>' +
-      '<p style="margin:0 0 8px"><strong>Location:</strong> ' + escapeHtml(property.location) + '</p>' +
-      '<p style="margin:0 0 8px"><strong>Reported issue:</strong> ' + escapeHtml(report.type) + '</p>' +
-      (issueDetails ? '<p style="margin:0 0 8px"><strong>Details:</strong> ' + escapeHtml(issueDetails) + '</p>' : '') +
-      '<p style="margin:16px 0">You are receiving this because you are a ' + escapeHtml(roles) + ' on NyumbaFinder. The reporter’s identity is not shared.</p>' +
-      '<p><a href="' + escapeHtml(href) + '" style="display:inline-block;background:#244c2c;color:#fff;padding:11px 16px;text-decoration:none">Review report</a></p>' +
-      '<p style="color:#71806f;font-size:12px">NyumbaFinder</p></div>';
     try {
-      await sendAuthEmail({ to: email, subject: 'Listing report: ' + property.title, html, text });
+      const state = await getEmailStudioState();
+      const template = state.published.find((item) => item.key === 'property_report_notice');
+      if (template) {
+        const rendered = renderPremiumEmail(template, {
+          listingTitle: property.title,
+          listingLocation: property.location,
+          issueType: report.type,
+          issueDetails: issueDetails || 'No additional details provided.',
+          recipientRole: roles,
+          reviewUrl: href,
+        });
+        await sendAuthEmail({ to: email, ...rendered });
+      } else {
+        const text = summary + '\n\nReview: ' + href;
+        const escaped = text.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] as string);
+        await sendAuthEmail({ to: email, subject: 'Listing report: ' + property.title, text, html: '<div style="font-family:Arial,sans-serif;line-height:1.65;white-space:pre-line">' + escaped + '</div>' });
+      }
       return true;
     } catch (error) {
       console.error('PROPERTY_REPORT_EMAIL_FAILED', { reportId: report.id, error });
@@ -132,4 +123,3 @@ export async function notifyPropertyReport(report: ReportInput) {
     emailConfigured: true,
   };
 }
-

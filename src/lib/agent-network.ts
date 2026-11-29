@@ -17,13 +17,12 @@ export async function sendNetworkEmail(to: string, subject: string, text: string
   if (!apiKey || !from) return { configured: false, sent: false };
   try {
     let email = { subject, text, html: "<div style=\"font-family:Arial,sans-serif;line-height:1.65;color:#263326;white-space:pre-line\">" + escapeAgentHtml(text) + "</div>" };
-    if (templateKey) {
-      try {
-        const state = await getEmailStudioState();
-        const template = state.published.find((item) => item.key === templateKey);
-        if (template) email = renderPremiumEmail(template, variables);
-      } catch (error) { console.error("EMAIL_STUDIO_RENDER_FAILED", error); }
-    }
+    try {
+      const state = await getEmailStudioState();
+      const key = templateKey || "generic_notification";
+      const template = state.published.find((item) => item.key === key);
+      if (template) email = renderPremiumEmail(template, { ...variables, subject, message: text });
+    } catch (error) { console.error("EMAIL_STUDIO_RENDER_FAILED", error); }
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },

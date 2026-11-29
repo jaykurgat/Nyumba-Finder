@@ -97,7 +97,7 @@ function decodeEmailEntities(value: string) {
 
 export function renderEmailBodyHtml(body: string, variables: Record<string, string> = {}) {
   const safe = sanitizeEmailBodyHtml(body);
-  return safe.replace(/\{\{([a-zA-Z][a-zA-Z0-9_]*)\}\}/g, (_, key: string) => escapeText(variables[key] ?? ""));
+  return safe.replace(/\{\{([a-zA-Z][a-zA-Z0-9_]*)\}\}/g, (_, key: string) => escapeText(variables[key] ?? "").replace(/\r?\n/g, "<br>"));
 }
 
 export function renderEmailBodyText(body: string, variables: Record<string, string> = {}) {

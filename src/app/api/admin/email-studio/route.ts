@@ -8,7 +8,7 @@ import { sanitizeEmailBodyHtml } from "@/lib/email-body-format";
 
 export const runtime = "nodejs";
 const templateSchema = z.object({
-  key: z.enum(["house_request_client", "house_request_admin", "account_welcome", "account_password_reset", "account_password_changed", "agent_application", "agent_application_admin", "agent_status"]),
+  key: z.enum(["house_request_client", "house_request_admin", "account_welcome", "account_password_reset", "account_password_changed", "agent_application", "agent_application_admin", "agent_status", "generic_notification", "property_report_notice"]),
   name: z.string().trim().min(3).max(100),
   description: z.string().trim().max(240),
   subject: z.string().trim().min(3).max(180),
@@ -16,9 +16,9 @@ const templateSchema = z.object({
   headline: z.string().trim().min(2).max(140),
   body: z.string().trim().min(5).max(6000),
   buttonLabel: z.string().trim().min(2).max(50),
-  buttonUrl: z.string().max(500).refine((value) => value === "{{resetUrl}}" || /^https:\/\//i.test(value), "Use an HTTPS URL or the resetUrl merge field."),
+  buttonUrl: z.string().max(500).refine((value) => ["{{resetUrl}}", "{{reviewUrl}}"].includes(value) || /^https:\/\//i.test(value), "Use an HTTPS URL or a supported secure link merge field."),
 });
-const sample = { name:"Amina", reference:"NF-2048", phone:"+254 712 345 678", email:"amina@example.com", propertyType:"Apartment", bedrooms:"2", locations:"Kilimani, Nairobi", budget:"KSh 25,000 – KSh 40,000 per month", moveIn:"Next month", mustHaves:"Reliable water, security", notes:"Near public transport", resetUrl:"https://www.nyumba-finder.com/account?mode=reset&token=preview-token", statusMessage:"Your application has been approved." };
+const sample = { name:"Amina", reference:"NF-2048", phone:"+254 712 345 678", email:"amina@example.com", propertyType:"Apartment", bedrooms:"2", locations:"Kilimani, Nairobi", budget:"KSh 25,000 – KSh 40,000 per month", moveIn:"Next month", mustHaves:"Reliable water, security", notes:"Near public transport", resetUrl:"https://www.nyumba-finder.com/account?mode=reset&token=preview-token", statusMessage:"Your application has been approved.", subject:"A new NyumbaFinder update", message:"Hello,\n\nThis is a sample operational update.", listingTitle:"Modern apartment in Kilimani", listingLocation:"Kilimani, Nairobi", issueType:"Listing information may be inaccurate", issueDetails:"Please confirm current availability.", recipientRole:"listing owner", reviewUrl:"https://www.nyumba-finder.com/admin/reports" };
 
 export async function GET() {
   try { await requireAdmin(); return NextResponse.json(await getEmailStudioState()); }
@@ -31,8 +31,8 @@ export async function POST(request: NextRequest) {
     const action = body.action;
     const state = await getEmailStudioState();
     if (action === "save" || action === "publish") {
-      const parsed = z.array(templateSchema).length(8).safeParse(body.templates);
-      if (!parsed.success || new Set(parsed.data?.map(t=>t.key)).size !== 8) return NextResponse.json({message:"Check each template and its required fields."},{status:400});
+      const parsed = z.array(templateSchema).length(10).safeParse(body.templates);
+      if (!parsed.success || new Set(parsed.data?.map(t=>t.key)).size !== 10) return NextResponse.json({message:"Check each template and its required fields."},{status:400});
       const templates = (parsed.data as EmailTemplate[]).map((template) => ({ ...template, body: sanitizeEmailBodyHtml(template.body) }));
       const next = { ...state, drafts: templates, ...(action === "publish" ? { published: templates, publishedAt: new Date().toISOString() } : {}) };
       await saveEmailStudioState(next);
@@ -55,4 +55,3 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({message:"Could not complete the email action. Check email configuration and try again."},{status:500});
   }
 }
-
