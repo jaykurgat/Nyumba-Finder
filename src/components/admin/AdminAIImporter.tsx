@@ -4,6 +4,7 @@ import Link from "next/link";
 import QuickImportPanel from "./QuickImportPanel";
 import ImportDiagnosticPanel from "./ImportDiagnosticPanel";
 import ReviewCompletionPanel from "./ReviewCompletionPanel";
+import { downloadAdminCsv } from "@/lib/admin-csv";
 import { useEffect, useState } from "react";
 
 type Source = {
@@ -260,9 +261,9 @@ export default function AdminAIImporter() {
         </section>
 
         <section className="mt-7">
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-2"><div><h2 className="text-xl font-semibold">Review queue</h2><p className="mt-1 text-xs text-[#7b887e]">Only approved listings can become public Nyumba-Finder properties.</p></div><span className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#526456]">{listings.length} awaiting review</span></div>
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2"><div><h2 className="text-xl font-semibold">Review queue</h2><p className="mt-1 text-xs text-[#7b887e]">Only approved listings can become public Nyumba-Finder properties.</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#526456]">{listings.length} awaiting review</span><button type="button" onClick={() => downloadAdminCsv("nyumbafinder-import-review-queue.csv", ["Title", "Price", "Location", "Property type", "Bedrooms", "Bathrooms", "Source", "Source URL", "Status", "Description"], listings.map(item => [item.title, item.price, item.location, item.propertyType, item.bedrooms, item.bathrooms, item.source.name, item.sourceUrl, item.status, item.description]))} disabled={!listings.length} className="rounded-lg border border-[#dce4da] bg-white px-3 py-2 text-xs font-semibold text-[#365f40] disabled:opacity-40">Export CSV</button></div></div>
           {loading ? <p className="rounded-xl border border-[#e1e7df] bg-white p-8 text-center text-sm text-[#7b887e]">Loading imported listings…</p> : listings.length === 0 ? <p className="rounded-xl border border-dashed border-[#dfe6dd] bg-white p-8 text-center text-sm text-[#829087]">No imported properties need review yet.</p> :
-            <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{listings.map(item => <article key={item.id} className="overflow-hidden rounded-2xl border border-[#e1e7df] bg-white shadow-[0_2px_8px_rgba(31,48,35,.035)]">
+            <div className="overflow-x-auto rounded-xl border border-[#e1e7df] bg-white"><div className="min-w-[960px] divide-y divide-[#edf0eb]">{listings.map(item => <details key={item.id} className="group"><summary className="grid cursor-pointer list-none grid-cols-[minmax(135px,.8fr)_minmax(230px,1.6fr)_minmax(170px,1fr)_minmax(115px,.6fr)_minmax(110px,.6fr)_auto] items-center gap-4 px-4 py-3 text-sm hover:bg-[#f8faf7] [&::-webkit-details-marker]:hidden"><span className="truncate text-xs font-semibold uppercase tracking-wide text-[#66836b]">{item.source.name}</span><span className="truncate font-semibold text-[#263b2c]">{item.title}</span><span className="truncate text-xs text-[#78857b]">{item.location || "Location not detected"} · {item.propertyType || "Type missing"}</span><span className="font-semibold text-[#365f40]">{money(item.price)}</span><span className={"w-fit rounded-full px-2 py-1 text-[10px] font-semibold " + (item.status === "POSSIBLE_DUPLICATE" ? "bg-amber-50 text-amber-800" : "bg-[#eef5ec] text-[#4b714e]")}>{item.status === "POSSIBLE_DUPLICATE" ? "Possible duplicate" : "Needs review"}</span><span className="flex items-center gap-2 text-xs font-semibold text-[#477653]">Review <span className="transition-transform group-open:rotate-180">⌄</span></span></summary><article className="border-t border-[#edf0eb] bg-[#fbfcfa] px-4 py-4">
               <div className="p-4">
                 <div className="flex items-center justify-between gap-2"><span className="text-[11px] font-semibold uppercase tracking-wide text-[#66836b]">{item.source.name}</span><span className={"rounded-full px-2 py-1 text-[10px] font-semibold " + (item.status === "POSSIBLE_DUPLICATE" ? "bg-amber-50 text-amber-800" : "bg-[#eef5ec] text-[#4b714e]")}>{item.status === "POSSIBLE_DUPLICATE" ? "Possible duplicate" : "Needs review"}</span></div>
                 <h3 className="mt-2 text-base font-semibold leading-6">{item.title}</h3>
@@ -306,7 +307,7 @@ export default function AdminAIImporter() {
                   <button disabled={!!busy} onClick={() => void review(item.id, "reject")} className="rounded-lg border border-[#e4d8d4] px-3 py-2.5 text-xs font-semibold text-[#986254] disabled:opacity-40">Reject</button>
                 </div>
               </div>
-            </article>)}</div>}
+            </article></details>)}</div></div>}
         </section>
       </div>
     </main>
