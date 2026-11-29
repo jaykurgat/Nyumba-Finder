@@ -25,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Trash2, Home, MapPin, Navigation, Search, X, Sparkles } from "lucide-react";
+import { Loader2, Trash2, Home, MapPin, Navigation, Search, X, Sparkles, Video } from "lucide-react";
 import type { Property } from "@/types/property";
 
 const amenitiesList = ["Parking", "Swimming Pool", "Gym", "Security", "Balcony", "Garden", "Internet Ready", "Servant Quarters", "Lift", "Water Included", "Beach Access", "Air Conditioning"] as const;
@@ -62,6 +62,7 @@ const formSchema = z.object({
     .or(z.literal('')),
   amenities: z.array(z.string()).optional().default([]),
   images: z.array(z.string()).optional().default([]), // For client-side preview only
+  videos: z.array(z.string().url("Enter a valid video link.")).max(5, "Add up to five videos.").optional().default([]),
 }).superRefine((values, context) => {
   if (values.propertyCategory === "RESIDENTIAL" && values.propertyType !== "Land" && values.bathrooms < 1) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["bathrooms"], message: "Must have at least 1 bathroom." });
@@ -121,10 +122,12 @@ export default function ListPropertyPage() {
       phoneNumber: "",
       amenities: [],
       images: [],
+      videos: [],
     },
   });
 
   const watchedImages = form.watch('images');
+  const watchedVideos = form.watch('videos');
   const watchedLocation = form.watch('location');
   const watchedCountyId = form.watch('countyId');
   const watchedListingType = form.watch('listingType');
@@ -262,6 +265,7 @@ export default function ListPropertyPage() {
             area: data.area === undefined || data.area === null ? ("" as unknown as number) : data.area,
             phoneNumber: data.phoneNumber || "",
             images: data.images || [],
+            videos: data.videos || [],
             locationNodeId: data.locationNodeId || "",
           });
           setSelectedTownId(data.locationNodeId || "");
@@ -313,6 +317,7 @@ export default function ListPropertyPage() {
              phoneNumber: "",
              amenities: [],
              images: [],
+      videos: [],
         });
     }
   }, [searchParamsHook, form, router, toast]);
@@ -468,6 +473,7 @@ export default function ListPropertyPage() {
       formData.append('partnerMode', partnerMode);
       if (partnerMode === "new" || (partnerMode === "existing" && selectedPartnerContactId)) formData.append('partnerContact', JSON.stringify(partnerDetails));
       formData.append('amenities', JSON.stringify(values.amenities || []));
+      formData.append('videos', JSON.stringify(values.videos || []));
 
       const existingImages: string[] = [];
       const imageOrder: ({ type: 'existing'; url: string } | { type: 'upload'; index: number })[] = [];
@@ -1126,6 +1132,26 @@ export default function ListPropertyPage() {
                       </div>
                     )}
 
+
+                    <FormField
+                      control={form.control}
+                      name="videos"
+                      render={({ field }) => (
+                        <FormItem className="rounded-none border bg-background p-4">
+                          <FormLabel className="flex items-center gap-2"><Video className="h-4 w-4 text-primary" />Property videos (optional)</FormLabel>
+                          <FormControl>
+                            <Textarea
+                              value={(field.value || []).join("\\n")}
+                              onChange={(event) => field.onChange(event.target.value.split(/\\r?\\n/).map((url) => url.trim()).filter(Boolean))}
+                              rows={3}
+                              placeholder={"Paste one video link per line\\nYouTube, Vimeo, or a direct MP4/WebM link"}
+                            />
+                          </FormControl>
+                          <FormDescription>Up to five public video links. YouTube, Vimeo and direct video files play on the property page; other links open safely on their source site. {(watchedVideos || []).length}/5 added.</FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
 
                   <div className="mb-5 rounded-none border border-primary/15 bg-gradient-to-br from-primary/[0.05] via-background to-accent/[0.06] p-5">
                     <div className="flex items-start gap-3">
