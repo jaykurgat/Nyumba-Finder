@@ -161,6 +161,7 @@ model Property {
   sizeSqm      Float?
   amenities    String[] @default([])
   images       String[] @default([])
+  videos       String[] @default([])
   countyId     String?  @db.Uuid
   townId       String?  @db.Uuid
   areaId       String?  @db.Uuid
