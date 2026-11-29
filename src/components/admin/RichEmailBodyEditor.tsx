@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Bold, Italic, Link2, List, ListOrdered, Redo2, Underline, Undo2 } from "lucide-react";
 import { sanitizeEmailBodyHtml } from "@/lib/email-body-format";
@@ -13,21 +13,12 @@ const colors = [
   { name: "Charcoal", value: "#46534b" },
   { name: "Alert red", value: "#c93e36" },
 ];
-const sizes = [
-  { label: "10 px", value: "1" },
-  { label: "13 px", value: "2" },
-  { label: "16 px", value: "3" },
-  { label: "18 px", value: "4" },
-  { label: "24 px", value: "5" },
-  { label: "28 px", value: "6" },
-  { label: "32 px", value: "7" },
-];
-
 type Props = { templateKey: string; value: string; onChange: (value: string) => void };
 
 export default function RichEmailBodyEditor({ templateKey, value, onChange }: Props) {
   const editorRef = useRef<HTMLDivElement>(null);
   const selectionRef = useRef<Range | null>(null);
+  const [fontSize, setFontSize] = useState("16");
 
   useEffect(() => {
     if (editorRef.current) editorRef.current.innerHTML = sanitizeEmailBodyHtml(value);
@@ -57,6 +48,30 @@ export default function RichEmailBodyEditor({ templateKey, value, onChange }: Pr
     onChange(editor.innerHTML);
   }
 
+  function applyFontSize(rawSize: string) {
+    const size = Math.max(1, Math.min(100, Math.round(Number(rawSize) || 1)));
+    setFontSize(String(size));
+    runCommand("fontSize", "7");
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    if (!editor || !selection?.rangeCount) return;
+    const range = selection.getRangeAt(0);
+    editor.querySelectorAll<HTMLElement>('font[size="7"], span[style*="font-size"]').forEach((node) => {
+      try {
+        if (!range.intersectsNode(node)) return;
+        if (node.tagName.toLowerCase() === "font") {
+          const span = document.createElement("span");
+          span.innerHTML = node.innerHTML;
+          node.replaceWith(span);
+          span.style.fontSize = `${size}px`;
+        } else {
+          node.style.fontSize = `${size}px`;
+        }
+      } catch { /* Ignore a detached editor node during selection changes. */ }
+    });
+    onChange(editor.innerHTML);
+  }
+
   function addLink() {
     const url = window.prompt("Paste a secure link (https://)…");
     if (!url) return;
@@ -76,10 +91,11 @@ export default function RichEmailBodyEditor({ templateKey, value, onChange }: Pr
       {toolbarButton("Italic", <Italic className="h-4 w-4" />, "italic")}
       {toolbarButton("Underline", <Underline className="h-4 w-4" />, "underline")}
       <span className="mx-1 h-5 w-px bg-[#e1e7df]" aria-hidden="true" />
-      <label className="sr-only" htmlFor={`email-font-size-${templateKey}`}>Selected text size</label>
-      <select id={`email-font-size-${templateKey}`} defaultValue="3" onChange={(event) => runCommand("fontSize", event.target.value)} className="h-8 rounded-md border border-[#e1e7df] bg-white px-2 text-xs text-[#526456] focus:outline-none focus:ring-2 focus:ring-[#86a08a]">
-        {sizes.map((size) => <option key={size.value} value={size.value}>{size.label}</option>)}
-      </select>
+      <label className="sr-only" htmlFor={`email-font-size-${templateKey}`}>Selected text size in pixels</label>
+      <div className="flex h-8 items-center gap-1 rounded-md border border-[#e1e7df] bg-white px-2 text-xs text-[#526456] focus-within:ring-2 focus-within:ring-[#86a08a]">
+        <input id={`email-font-size-${templateKey}`} type="number" min="1" max="100" step="1" inputMode="numeric" value={fontSize} onMouseDown={rememberSelection} onChange={(event) => setFontSize(event.target.value)} onBlur={(event) => applyFontSize(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontSize(event.currentTarget.value); } }} className="w-12 border-0 bg-transparent p-0 text-center outline-none" aria-label="Selected text size in pixels" />
+        <span aria-hidden="true">px</span>
+      </div>
       <div className="flex items-center gap-1 px-1" aria-label="Text color">
         {colors.map((color) => <button key={color.value} type="button" title={color.name} aria-label={`Set text color: ${color.name}`} onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand("foreColor", color.value)} className="h-5 w-5 rounded-full border border-black/10 transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86a08a] focus-visible:ring-offset-1" style={{ backgroundColor: color.value }} />)}
         <label title="Choose any text color" className="relative ml-1 inline-flex h-6 w-6 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-[#d6dbd2] text-[10px] font-bold text-[#526456]">＋<input type="color" aria-label="Choose custom text color" defaultValue="#244c2c" onMouseDown={rememberSelection} onChange={(event) => runCommand("foreColor", event.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" /></label>
@@ -115,3 +131,4 @@ export default function RichEmailBodyEditor({ templateKey, value, onChange }: Pr
     <p className="border-t border-[#f0f2ee] bg-[#fbfcfa] px-3 py-2 text-[10px] leading-4 text-[#7a867c]">Select text, then apply formatting. Pasted content is added as clean text for a consistent email style.</p>
   </div>;
 }
+
