@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, useEffect, use } from 'react';
+import { upload } from '@vercel/blob/client';
 import { PropertyImage } from "@/components/properties/PropertyImage";
 import { trackGoogleAdsConversion } from "@/components/analytics/GoogleAnalytics";
 import { InteractiveLocationMap } from "@/components/properties/InteractiveLocationMap";
@@ -33,6 +34,17 @@ const amenitiesList = ["Parking", "Swimming Pool", "Gym", "Security", "Balcony",
 const phoneRegex = new RegExp(
   /^([+]?[\s0-9]+)?(\d{3}|[(]?[0-9]+[)])?([-]?[\s]?[0-9])+$/
 );
+
+const isUploadedVideoUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:'
+      && (url.hostname.endsWith('.public.blob.vercel-storage.com') || url.hostname.endsWith('.blob.vercel-storage.com'))
+      && url.pathname.startsWith('/property-videos/');
+  } catch {
+    return false;
+  }
+};
 
 const formSchema = z.object({
   title: z.string().min(5, "Title must be at least 5 characters.").max(100, "Title cannot exceed 100 characters."),
@@ -78,6 +90,8 @@ export default function ListPropertyPage() {
 
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadedVideoUrls, setUploadedVideoUrls] = useState<string[]>([]);
+  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
   const [isEditMode, setIsEditMode] = useState(false);
   const [propertyIdToEdit, setPropertyIdToEdit] = useState<string | null>(null);
   const [pageTitle, setPageTitle] = useState("List Your Property");
@@ -265,9 +279,10 @@ export default function ListPropertyPage() {
             area: data.area === undefined || data.area === null ? ("" as unknown as number) : data.area,
             phoneNumber: data.phoneNumber || "",
             images: data.images || [],
-            videos: data.videos || [],
+            videos: (data.videos || []).filter((url) => !isUploadedVideoUrl(url)),
             locationNodeId: data.locationNodeId || "",
           });
+          setUploadedVideoUrls((data.videos || []).filter(isUploadedVideoUrl));
           setSelectedTownId(data.locationNodeId || "");
           setSelectedPartnerContactId(typeof (data as any).partnerContactId === "string" ? (data as any).partnerContactId : "");
           const savedPartner = (data as any).partnerContact;
@@ -294,6 +309,7 @@ export default function ListPropertyPage() {
         setSelectedPartnerContactId("");
         setPartnerMode("none");
         setPartnerDetails({ companyName: "", contactName: "", phone: "", whatsapp: "", email: "" });
+        setUploadedVideoUrls([]);
         setPageTitle("List Your Property");
         form.reset({ // Reset to default empty values if not in edit mode
              title: "",
@@ -413,6 +429,58 @@ export default function ListPropertyPage() {
     event.target.value = '';
   };
 
+  const handleVideoFiles = async (files: File[]) => {
+    const supportedTypes = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+    const supportedExtensions = /\\.(mp4|webm|mov)$/i;
+    const validFiles = files.filter((file) => supportedTypes.has(file.type) || (!file.type && supportedExtensions.test(file.name)));
+    if (validFiles.length !== files.length) {
+      toast({ title: 'Unsupported video format', description: 'Upload MP4, WebM or MOV videos.', variant: 'destructive' });
+    }
+    if (!validFiles.length) return;
+
+    const existingCount = (form.getValues('videos') || []).length + uploadedVideoUrls.length;
+    const slots = Math.max(0, 5 - existingCount);
+    if (!slots) {
+      toast({ title: 'Video limit reached', description: 'A listing can have up to five videos.', variant: 'destructive' });
+      return;
+    }
+    const filesToUpload = validFiles.slice(0, slots);
+    if (filesToUpload.length < validFiles.length) {
+      toast({ title: 'Video limit', description: `Only ${slots} more video(s) can be added. The first ${slots} selected file(s) will be uploaded.` });
+    }
+
+    for (const file of filesToUpload) {
+      if (file.size === 0 || file.size > 100 * 1024 * 1024) {
+        toast({ title: 'Video size limit', description: `${file.name} must be 100 MB or smaller.`, variant: 'destructive' });
+        continue;
+      }
+      setIsUploading(true);
+      setVideoUploadProgress(0);
+      try {
+        const extension = file.name.match(/\\.(mp4|webm|mov)$/i)?.[1]?.toLowerCase() || (file.type === 'video/webm' ? 'webm' : file.type === 'video/quicktime' ? 'mov' : 'mp4');
+        const result = await upload(`property-videos/${crypto.randomUUID()}.${extension}`, file, {
+          access: 'public',
+          handleUploadUrl: '/api/property-videos/upload',
+          contentType: file.type || (extension === 'webm' ? 'video/webm' : extension === 'mov' ? 'video/quicktime' : 'video/mp4'),
+          multipart: file.size > 5 * 1024 * 1024,
+          onUploadProgress: ({ percentage }) => setVideoUploadProgress(Math.round(percentage)),
+        });
+        setUploadedVideoUrls((current) => [...current, result.url].slice(0, 5));
+      } catch (error) {
+        console.error('Property video upload failed:', error);
+        toast({ title: 'Video upload failed', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+      } finally {
+        setIsUploading(false);
+        setVideoUploadProgress(0);
+      }
+    }
+  };
+
+  const handleVideoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    await handleVideoFiles(Array.from(event.target.files || []));
+    event.target.value = '';
+  };
+
   const moveImage = (fromIndex: number, toIndex: number) => {
     const images = [...(form.getValues('images') || [])];
     if (toIndex < 0 || toIndex >= images.length || fromIndex === toIndex) return;
@@ -473,7 +541,7 @@ export default function ListPropertyPage() {
       formData.append('partnerMode', partnerMode);
       if (partnerMode === "new" || (partnerMode === "existing" && selectedPartnerContactId)) formData.append('partnerContact', JSON.stringify(partnerDetails));
       formData.append('amenities', JSON.stringify(values.amenities || []));
-      formData.append('videos', JSON.stringify(values.videos || []));
+      formData.append('videos', JSON.stringify([...(values.videos || []), ...uploadedVideoUrls].slice(0, 5)));
 
       const existingImages: string[] = [];
       const imageOrder: ({ type: 'existing'; url: string } | { type: 'upload'; index: number })[] = [];
@@ -1147,8 +1215,15 @@ export default function ListPropertyPage() {
                               placeholder={"Paste one video link per line\nYouTube, Vimeo, or a direct MP4/WebM link"}
                             />
                           </FormControl>
-                          <FormDescription>Up to five public video links. YouTube, Vimeo and direct video files play on the property page; other links open safely on their source site. {(watchedVideos || []).length}/5 added.</FormDescription>
+                          <FormDescription>Paste YouTube, Vimeo or another video link. Uploaded MP4, WebM and MOV clips play on the listing too. Up to five videos total.</FormDescription>
                           <FormMessage />
+                          <div className="mt-4 rounded-xl border border-dashed border-muted-foreground/30 bg-muted/20 p-4">
+                            <label className="block text-sm font-semibold">Upload a property video</label>
+                            <p className="mt-1 text-xs text-muted-foreground">MP4, WebM or MOV · up to 100 MB each · up to five videos total.</p>
+                            <Input type="file" multiple accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" onChange={handleVideoChange} disabled={isUploading || (watchedVideos || []).length + uploadedVideoUrls.length >= 5} className="mt-3 max-w-md" />
+                            {isUploading && <div className="mt-3" role="status"><div className="flex items-center justify-between text-xs text-muted-foreground"><span>Uploading video…</span><span>{videoUploadProgress}%</span></div><div className="mt-1 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${videoUploadProgress}%` }} /></div></div>}
+                            {uploadedVideoUrls.length > 0 && <div className="mt-4 grid gap-3 sm:grid-cols-2">{uploadedVideoUrls.map((url, index) => <div key={url} className="overflow-hidden rounded-lg border bg-background"><video src={url} controls playsInline preload="metadata" className="aspect-video w-full bg-black" aria-label={`Uploaded property video ${index + 1}`} /><div className="flex items-center justify-between gap-2 p-2"><span className="truncate text-xs text-muted-foreground">Uploaded video {index + 1}</span><button type="button" onClick={() => setUploadedVideoUrls((current) => current.filter((item) => item !== url))} className="shrink-0 rounded-md border px-2.5 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/5">Remove</button></div></div>)}</div>}
+                          </div>
                         </FormItem>
                       )}
                     />
