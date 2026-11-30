@@ -431,7 +431,7 @@ export default function ListPropertyPage() {
 
   const handleVideoFiles = async (files: File[]) => {
     const supportedTypes = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
-    const supportedExtensions = /\\.(mp4|webm|mov)$/i;
+    const supportedExtensions = /\.(mp4|webm|mov)$/i;
     const validFiles = files.filter((file) => supportedTypes.has(file.type) || (!file.type && supportedExtensions.test(file.name)));
     if (validFiles.length !== files.length) {
       toast({ title: 'Unsupported video format', description: 'Upload MP4, WebM or MOV videos.', variant: 'destructive' });
@@ -457,7 +457,7 @@ export default function ListPropertyPage() {
       setIsUploading(true);
       setVideoUploadProgress(0);
       try {
-        const extension = file.name.match(/\\.(mp4|webm|mov)$/i)?.[1]?.toLowerCase() || (file.type === 'video/webm' ? 'webm' : file.type === 'video/quicktime' ? 'mov' : 'mp4');
+        const extension = file.name.match(/\.(mp4|webm|mov)$/i)?.[1]?.toLowerCase() || (file.type === 'video/webm' ? 'webm' : file.type === 'video/quicktime' ? 'mov' : 'mp4');
         const result = await upload(`property-videos/${crypto.randomUUID()}.${extension}`, file, {
           access: 'public',
           handleUploadUrl: '/api/property-videos/upload',
