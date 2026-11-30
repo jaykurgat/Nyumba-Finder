@@ -18,7 +18,7 @@ function getVideoPresentation(rawUrl: string): { kind: "embed" | "file" | "link"
       const id = url.pathname.match(/\/(?:video\/)?(\d+)/)?.[1];
       if (id) return { kind: "embed", src: `https://player.vimeo.com/video/${id}` };
     }
-    if (/\.(mp4|webm|ogg|ogv|m3u8)$/i.test(url.pathname)) return { kind: "file", src: url.toString() };
+    if (/\.(mp4|webm|mov|ogg|ogv|m3u8)$/i.test(url.pathname)) return { kind: "file", src: url.toString() };
     return { kind: "link", src: url.toString() };
   } catch {
     return null;
