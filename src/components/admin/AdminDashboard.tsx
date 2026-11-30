@@ -46,14 +46,35 @@ export default function AdminDashboard() {
   const [query, setQuery] = useState("");
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const menuRootRef = useRef<HTMLDivElement>(null);
+  const pinnedGroupRef = useRef<string | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeGroupMenu = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = null;
+    pinnedGroupRef.current = null;
+    setOpenGroup(null);
+  };
+  const showGroupOnHover = (title: string) => {
+    if (pinnedGroupRef.current) return;
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = null;
+    setOpenGroup(title);
+  };
+  const scheduleGroupClose = (title: string) => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
+      if (!pinnedGroupRef.current) setOpenGroup(current => current === title ? null : current);
+    }, 220);
+  };
   useEffect(() => {
     if (!openGroup) return;
     function dismiss(event: PointerEvent) {
-      if (event.target instanceof Node && !menuRootRef.current?.contains(event.target)) setOpenGroup(null);
+      if (event.target instanceof Node && !menuRootRef.current?.contains(event.target)) closeGroupMenu();
     }
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [openGroup]);
+  useEffect(() => () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current); }, []);
   useEffect(() => {
     fetch("/api/admin/dashboard").then(async (r) => {
       const body = await r.json();
@@ -106,13 +127,21 @@ export default function AdminDashboard() {
             <div ref={menuRootRef} className="grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2">
               {filteredGroups.map(group => {
                 const open = openGroup === group.title;
-                return <div key={group.title} className="relative min-w-0" onMouseEnter={() => setOpenGroup(group.title)} onMouseLeave={() => setOpenGroup(null)} onFocus={() => setOpenGroup(group.title)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpenGroup(null); }} onKeyDown={event => { if (event.key === 'Escape') setOpenGroup(null); }}>
-                  <button aria-expanded={open} aria-haspopup="true" onClick={() => setOpenGroup(open ? null : group.title)} className={'flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border px-3.5 text-left text-xs font-semibold transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86a08a] ' + (open ? 'border-[#bfd0c0] bg-[#f0f5ef] text-[#315c3d] shadow-[0_3px_10px_rgba(36,76,44,.07)]' : 'border-[#e5e9e3] bg-white text-[#506052] hover:border-[#cbd8ca] hover:bg-[#f8faf7]')}>
+                return <div key={group.title} className="relative min-w-0" onMouseEnter={() => showGroupOnHover(group.title)} onMouseLeave={() => scheduleGroupClose(group.title)} onFocus={() => showGroupOnHover(group.title)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) scheduleGroupClose(group.title); }} onKeyDown={event => { if (event.key === 'Escape') closeGroupMenu(); }}>
+                  <button aria-expanded={open} aria-haspopup="true" onClick={() => {
+                    if (pinnedGroupRef.current === group.title) closeGroupMenu();
+                    else {
+                      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+                      closeTimerRef.current = null;
+                      pinnedGroupRef.current = group.title;
+                      setOpenGroup(group.title);
+                    }
+                  }} className={'flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border px-3.5 text-left text-xs font-semibold transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86a08a] ' + (open ? 'border-[#bfd0c0] bg-[#f0f5ef] text-[#315c3d] shadow-[0_3px_10px_rgba(36,76,44,.07)]' : 'border-[#e5e9e3] bg-white text-[#506052] hover:border-[#cbd8ca] hover:bg-[#f8faf7]')}>
                     <span className="min-w-0 truncate">{group.title}</span><span className="ml-auto flex shrink-0 items-center gap-2"><span className="min-w-5 rounded-full bg-[#f2f5f0] px-1.5 py-0.5 text-center text-[10px] tabular-nums text-[#788279]">{group.items.length}</span><span aria-hidden="true" className={'text-[#849184] transition-transform duration-200 ' + (open ? 'rotate-180' : '')}>⌄</span></span>
                   </button>
-                  {open && <div className="admin-menu-popover absolute left-0 top-[calc(100%+6px)] z-30 w-[min(88vw,355px)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[#e1e7df] bg-white p-1.5 shadow-[0_16px_38px_rgba(26,43,31,.16)] sm:w-[min(100%,355px)]">
+                  {open && <div className="admin-menu-popover absolute left-0 top-full z-30 w-[min(88vw,355px)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[#e1e7df] bg-white p-1.5 shadow-[0_16px_38px_rgba(26,43,31,.16)] sm:w-[min(100%,355px)]">
                     <p className="px-3 pb-2 pt-2 text-[10px] leading-4 text-[#7a867c]">{group.description}</p>
-                    {group.items.map(item => <Link key={item.href} href={item.href} onClick={() => setOpenGroup(null)} className="group flex items-start justify-between gap-3 rounded-lg px-3 py-2.5 transition hover:bg-[#f4f7f2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#86a08a]"><span><span className="block text-xs font-semibold text-[#34463a]">{item.label}</span><span className="mt-0.5 block text-[10px] leading-4 text-[#7a867c]">{item.description}</span></span><span aria-hidden="true" className="mt-0.5 text-xs text-[#98a397] transition group-hover:translate-x-0.5 group-hover:text-[#477653]">↗</span></Link>)}
+                    {group.items.map(item => <Link key={item.href} href={item.href} onClick={closeGroupMenu} className="group flex items-start justify-between gap-3 rounded-lg px-3 py-2.5 transition hover:bg-[#f4f7f2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#86a08a]"><span><span className="block text-xs font-semibold text-[#34463a]">{item.label}</span><span className="mt-0.5 block text-[10px] leading-4 text-[#7a867c]">{item.description}</span></span><span aria-hidden="true" className="mt-0.5 text-xs text-[#98a397] transition group-hover:translate-x-0.5 group-hover:text-[#477653]">↗</span></Link>)}
                   </div>}
                 </div>;
               })}
