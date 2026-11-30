@@ -29,8 +29,13 @@ export async function POST(request: NextRequest) {
         const admin = await isAdminSession();
         if (!user && !admin) throw new Error('Please sign in before uploading a property video.');
 
-        const expectedPath = /^property-videos\\/[0-9a-f-]{36}\\.(mp4|webm|mov)$/i;
-        if (!expectedPath.test(pathname)) throw new Error('Invalid property video upload path.');
+        const [folder, filename, ...extraPath] = pathname.split('/');
+        const [fileId, extension, ...extraName] = (filename ?? '').split('.');
+        if (folder !== 'property-videos' || extraPath.length || extraName.length
+          || !/^[0-9a-f-]{36}$/i.test(fileId ?? '')
+          || !['mp4', 'webm', 'mov'].includes((extension ?? '').toLowerCase())) {
+          throw new Error('Invalid property video upload path.');
+        }
 
         return {
           allowedContentTypes: VIDEO_TYPES,
