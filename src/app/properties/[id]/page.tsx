@@ -24,10 +24,10 @@ import {
   Play,
   ExternalLink,
 } from 'lucide-react';
-import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
+import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from "@/components/ui/carousel";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import Link from 'next/link';
-import { useEffect, useState, use } from 'react';
+import { useEffect, useState, use, useRef } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 
 async function fetchPropertyById(id: string): Promise<Property | null> {
@@ -63,6 +63,24 @@ function ImageCarousel({ images, videos, title, statusLabel }: { images: string[
   }).filter((item): item is NonNullable<typeof item> => Boolean(item));
   const mediaItems = [...photoItems, ...videoItems];
   const unavailable = Boolean(statusLabel);
+  const mediaContainerRef = useRef<HTMLDivElement>(null);
+  const [carouselApi, setCarouselApi] = useState<CarouselApi | null>(null);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+
+  useEffect(() => {
+    if (!carouselApi) return;
+    const syncSelectedSlide = () => setSelectedIndex(carouselApi.selectedScrollSnap());
+    syncSelectedSlide();
+    carouselApi.on('select', syncSelectedSlide);
+    return () => { carouselApi.off('select', syncSelectedSlide); };
+  }, [carouselApi]);
+
+  useEffect(() => {
+    mediaContainerRef.current?.querySelectorAll('video').forEach((video) => {
+      const slide = video.closest('[data-media-index]');
+      if (slide && Number(slide.getAttribute('data-media-index')) !== selectedIndex) video.pause();
+    });
+  }, [selectedIndex]);
 
   if (mediaItems.length === 0) {
     return (
@@ -83,11 +101,11 @@ function ImageCarousel({ images, videos, title, statusLabel }: { images: string[
 
   return (
     <div className="space-y-3">
-      <Carousel className="relative w-full overflow-hidden rounded-none border bg-background shadow-sm">
+      <Carousel setApi={setCarouselApi} className="relative w-full overflow-hidden rounded-none border bg-background shadow-sm">
         {statusLabel && <span className="absolute left-4 top-4 z-20 rounded-md border border-red-200 bg-red-700 px-4 py-2 text-sm font-extrabold tracking-[0.14em] text-white shadow-lg">{statusLabel}</span>}
-        <CarouselContent>
+        <CarouselContent ref={mediaContainerRef}>
           {mediaItems.map((item, index) => (
-            <CarouselItem key={(item.kind === 'image' ? item.src : item.url) + index}>
+            <CarouselItem data-media-index={index} key={(item.kind === 'image' ? item.src : item.url) + index}>
               {item.kind === 'image' ? (
                 <PropertyImage
                   src={item.src}
@@ -104,7 +122,7 @@ function ImageCarousel({ images, videos, title, statusLabel }: { images: string[
                   <span className="absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-xs font-semibold tracking-wide text-white">
                     <Video className="h-3.5 w-3.5" aria-hidden="true" /> VIDEO
                   </span>
-                  {item.presentation.kind === 'embed' ? (
+                  {item.presentation.kind === 'embed' ? (selectedIndex === index ? (
                     <iframe
                       src={item.presentation.src}
                       title={title + ' video ' + (index + 1)}
@@ -114,7 +132,7 @@ function ImageCarousel({ images, videos, title, statusLabel }: { images: string[
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                       allowFullScreen
                     />
-                  ) : item.presentation.kind === 'file' ? (
+                  ) : null) : item.presentation.kind === 'file' ? (
                     <video src={item.presentation.src} controls playsInline preload="metadata" className="absolute inset-0 h-full w-full" aria-label={title + ' video ' + (index + 1)}>
                       Your browser does not support video playback. <a href={item.url}>Open the video</a>.
                     </video>
