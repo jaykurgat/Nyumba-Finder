@@ -13,6 +13,7 @@ interface PropertyImageProps {
   imageClassName?: string;
   minHeightClassName?: string;
   maxHeightClassName?: string;
+  fillContainer?: boolean;
 }
 
 export function PropertyImage({
@@ -24,6 +25,7 @@ export function PropertyImage({
   imageClassName,
   minHeightClassName = "min-h-[180px]",
   maxHeightClassName = "max-h-[320px]",
+  fillContainer = false,
 }: PropertyImageProps) {
   const [aspectRatio, setAspectRatio] = useState("4 / 3");
 
@@ -33,9 +35,10 @@ export function PropertyImage({
         "relative w-full overflow-hidden bg-muted",
         minHeightClassName,
         maxHeightClassName,
+        fillContainer && "h-full min-h-0 max-h-none",
         className
       )}
-      style={{ aspectRatio }}
+      style={fillContainer ? undefined : { aspectRatio }}
     >
       <NextImage
         src={src}
