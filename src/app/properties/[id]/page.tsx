@@ -1,7 +1,7 @@
 "use client";
 
 import { PropertyImage } from '@/components/properties/PropertyImage';
-import { PropertyVideoGallery } from '@/components/properties/PropertyVideoGallery';
+import { getVideoPresentation } from '@/components/properties/PropertyVideoGallery';
 import { InteractiveLocationMap } from '@/components/properties/InteractiveLocationMap';
 import { NearbyPlaces } from '@/components/properties/NearbyPlaces';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,6 +20,9 @@ import {
   Ruler,
   ShieldAlert,
   Sparkles,
+  Video,
+  Play,
+  ExternalLink,
 } from 'lucide-react';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
@@ -50,13 +53,18 @@ async function fetchPropertyById(id: string): Promise<Property | null> {
   }
 }
 
-function ImageCarousel({ images, title, statusLabel }: { images: string[]; title: string; statusLabel: string | null }) {
-  const effectiveImages = images?.filter((src) =>
+function ImageCarousel({ images, videos, title, statusLabel }: { images: string[]; videos?: string[]; title: string; statusLabel: string | null }) {
+  const photoItems = images?.filter((src) =>
     src.startsWith('data:') || src.startsWith('http') || src.startsWith('/')
-  ) ?? [];
+  ).map((src) => ({ kind: 'image' as const, src })) ?? [];
+  const videoItems = (videos ?? []).map((url) => {
+    const presentation = getVideoPresentation(url);
+    return presentation ? { kind: 'video' as const, url, presentation } : null;
+  }).filter((item): item is NonNullable<typeof item> => Boolean(item));
+  const mediaItems = [...photoItems, ...videoItems];
   const unavailable = Boolean(statusLabel);
 
-  if (effectiveImages.length === 0) {
+  if (mediaItems.length === 0) {
     return (
       <div className="relative overflow-hidden rounded-none border bg-muted shadow-sm">
         {statusLabel && <span className="absolute left-4 top-4 z-20 rounded-md border border-red-200 bg-red-700 px-4 py-2 text-sm font-extrabold tracking-[0.14em] text-white shadow-lg">{statusLabel}</span>}
@@ -78,30 +86,59 @@ function ImageCarousel({ images, title, statusLabel }: { images: string[]; title
       <Carousel className="relative w-full overflow-hidden rounded-none border bg-background shadow-sm">
         {statusLabel && <span className="absolute left-4 top-4 z-20 rounded-md border border-red-200 bg-red-700 px-4 py-2 text-sm font-extrabold tracking-[0.14em] text-white shadow-lg">{statusLabel}</span>}
         <CarouselContent>
-          {effectiveImages.map((src, index) => (
-            <CarouselItem key={src + index}>
-              <PropertyImage
-                src={src}
-                alt={title + ' - Image ' + (index + 1)}
-                sizes="(max-width: 1024px) 100vw, 66vw"
-                priority={index === 0}
-                minHeightClassName="min-h-[300px] md:min-h-[500px]"
-                maxHeightClassName="max-h-[72vh]"
-                imageClassName={unavailable ? 'grayscale brightness-90' : undefined}
-              />
+          {mediaItems.map((item, index) => (
+            <CarouselItem key={(item.kind === 'image' ? item.src : item.url) + index}>
+              {item.kind === 'image' ? (
+                <PropertyImage
+                  src={item.src}
+                  alt={title + ' - Photo ' + (index + 1)}
+                  sizes="(max-width: 1024px) 100vw, 66vw"
+                  priority={index === 0}
+                  minHeightClassName="min-h-[300px] md:min-h-[500px]"
+                  maxHeightClassName="max-h-[72vh]"
+                  fillContainer
+                  imageClassName={unavailable ? 'grayscale brightness-90' : undefined}
+                />
+              ) : (
+                <div className="relative aspect-video min-h-[240px] overflow-hidden bg-black md:min-h-[400px]">
+                  <span className="absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-xs font-semibold tracking-wide text-white">
+                    <Video className="h-3.5 w-3.5" aria-hidden="true" /> VIDEO
+                  </span>
+                  {item.presentation.kind === 'embed' ? (
+                    <iframe
+                      src={item.presentation.src}
+                      title={title + ' video ' + (index + 1)}
+                      className="absolute inset-0 h-full w-full"
+                      loading="lazy"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      allowFullScreen
+                    />
+                  ) : item.presentation.kind === 'file' ? (
+                    <video src={item.presentation.src} controls playsInline preload="metadata" className="absolute inset-0 h-full w-full" aria-label={title + ' video ' + (index + 1)}>
+                      Your browser does not support video playback. <a href={item.url}>Open the video</a>.
+                    </video>
+                  ) : (
+                    <a href={item.presentation.src} target="_blank" rel="noopener noreferrer" className="flex h-full min-h-[240px] w-full flex-col items-center justify-center gap-3 bg-[#f5f7f3] p-5 text-center text-sm font-semibold text-[#31543a] transition hover:bg-[#edf2e9]">
+                      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#31543a] text-white"><Play className="ml-0.5 h-5 w-5" fill="currentColor" /></span>
+                      <span className="flex items-center gap-1.5">Watch property video <ExternalLink className="h-3.5 w-3.5" /></span>
+                    </a>
+                  )}
+                </div>
+              )}
             </CarouselItem>
           ))}
         </CarouselContent>
-        {effectiveImages.length > 1 && (
+        {mediaItems.length > 1 && (
           <>
             <CarouselPrevious className="absolute left-4 top-1/2 z-10 hidden -translate-y-1/2 md:flex" />
             <CarouselNext className="absolute right-4 top-1/2 z-10 hidden -translate-y-1/2 md:flex" />
           </>
         )}
       </Carousel>
-      {effectiveImages.length > 1 && (
+      {mediaItems.length > 1 && (
         <p className="text-center text-xs text-muted-foreground">
-          Swipe or use the arrows to view all {effectiveImages.length} photos.
+          Swipe or use the arrows to view all {mediaItems.length} media items.
         </p>
       )}
     </div>
@@ -314,8 +351,7 @@ export default function PropertyDetailPage({ params: paramsProp }: { params: Pro
 
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-3">
-            <ImageCarousel images={property.images || []} title={property.title} statusLabel={property.availability === 'SOLD' ? 'SOLD' : property.availability === 'UNAVAILABLE' ? 'UNAVAILABLE' : null} />
-            <PropertyVideoGallery videos={property.videos} title={property.title} />
+            <ImageCarousel images={property.images || []} videos={property.videos} title={property.title} statusLabel={property.availability === 'SOLD' ? 'SOLD' : property.availability === 'UNAVAILABLE' ? 'UNAVAILABLE' : null} />
 
             <section className="rounded-none border bg-background shadow-sm">
               <div className="border-b px-4 py-4 md:px-5">
