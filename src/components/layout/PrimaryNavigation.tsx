@@ -10,7 +10,22 @@ type Props = { signedIn: boolean };
 
 function NavigationMenu({ label, links, active }: { label: string; links: MenuLink[]; active: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [open, setOpen] = useState(false);
+
+  const openMenu = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = null;
+    setOpen(true);
+  };
+  const scheduleClose = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => setOpen(false), 220);
+  };
+
+  useEffect(() => {
+    return () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current); };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -29,8 +44,8 @@ function NavigationMenu({ label, links, active }: { label: string; links: MenuLi
   }, [open]);
 
   return (
-    <div ref={rootRef} className="relative" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onFocus={() => setOpen(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false); }} onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
-      <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(true)} className={'inline-flex min-h-10 items-center gap-2 rounded-full px-3 text-[13px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f28c28] focus-visible:ring-offset-2 ' + (active ? 'bg-[#edf3eb] text-[#244c2c]' : 'text-[#626b60] hover:bg-[#f0f2ec] hover:text-[#244c2c]')}>
+    <div ref={rootRef} className="relative" onMouseEnter={openMenu} onMouseLeave={scheduleClose} onFocus={openMenu} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) scheduleClose(); }} onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
+      <button type="button" aria-expanded={open} aria-haspopup="true" onClick={openMenu} className={'inline-flex min-h-10 items-center gap-2 rounded-full px-3 text-[13px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f28c28] focus-visible:ring-offset-2 ' + (active ? 'bg-[#edf3eb] text-[#244c2c]' : 'text-[#626b60] hover:bg-[#f0f2ec] hover:text-[#244c2c]')}>
         {label}<ChevronDown aria-hidden="true" className={'h-3.5 w-3.5 transition-transform ' + (open ? 'rotate-180' : '')} />
       </button>
       {open && <div className="absolute left-0 top-full z-[70] w-[min(88vw,330px)] overflow-hidden rounded-2xl border border-[#e1e7df] bg-white p-1.5 shadow-[0_18px_50px_rgba(26,43,31,.18)]">
