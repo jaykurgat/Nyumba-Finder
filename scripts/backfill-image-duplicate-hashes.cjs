@@ -30,7 +30,7 @@ async function fingerprintPropertyImage(input) {
 
 async function main() {
 try {
-  let afterId = '';
+  let afterId = '00000000-0000-0000-0000-000000000000';
   while (true) {
     const rows = await prisma.importedListingImage.findMany({ where: { perceptualHash: null, id: { gt: afterId } }, orderBy: { id: 'asc' }, take: 100, select: { id: true, data: true } });
     if (!rows.length) break;
@@ -41,7 +41,7 @@ try {
     }
   }
 
-  afterId = '';
+  afterId = '00000000-0000-0000-0000-000000000000';
   while (true) {
     const rows = await prisma.propertyImage.findMany({ where: { perceptualHash: null, OR: [{ url: { not: null } }, { data: { not: null } }], id: { gt: afterId } }, orderBy: { id: 'asc' }, take: 50, select: { id: true, url: true, data: true } });
     if (!rows.length) break;
