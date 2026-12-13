@@ -28,6 +28,7 @@ async function fingerprintPropertyImage(input) {
   return { exactHash, perceptualHash: bits.toString(16).padStart(16, '0') };
 }
 
+async function main() {
 try {
   let afterId = '';
   while (true) {
@@ -68,3 +69,9 @@ try {
 } finally {
   await prisma.$disconnect();
 }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
