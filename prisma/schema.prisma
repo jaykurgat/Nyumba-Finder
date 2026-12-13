@@ -19,6 +19,7 @@ enum UserStatus {
 enum UserAccessRole {
   LANDLORD
   SUPERLANDLORD
+  ADMIN
 }
 
 enum PropertyStatus {

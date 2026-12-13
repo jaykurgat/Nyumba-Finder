@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
+import { getCurrentUser } from '@/lib/user-auth';
 
 const COOKIE = 'nyumbafinder_admin_session';
 const TTL_SECONDS = 60 * 60 * 4;
@@ -48,7 +49,13 @@ export function isValidAdminToken(token?: string | null) {
 
 export async function isAdminSession() {
   const store = await cookies();
-  return isValidAdminToken(store.get(COOKIE)?.value);
+  try {
+    if (isValidAdminToken(store.get(COOKIE)?.value)) return true;
+  } catch {
+    // A database-backed admin account can still authenticate if the legacy
+    // shared-password admin configuration is absent or invalid.
+  }
+  return (await getCurrentUser())?.accessRole === 'ADMIN';
 }
 
 export const adminCookie = COOKIE;

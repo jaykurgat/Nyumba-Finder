@@ -1,5 +1,6 @@
 "use client";
 
+import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -31,6 +32,7 @@ export default function AdminLoginPage() {
         <p className="text-sm font-medium text-primary">NyumbaFinder</p>
         <h1 className="mt-2 text-2xl font-semibold">Admin sign in</h1>
         <p className="mt-2 text-sm text-muted-foreground">Manage listings, reviews and sponsored placements.</p>
+        <p className="mt-3 text-sm text-muted-foreground">If an administrator gave your NyumbaFinder account admin access, <Link className="font-medium text-primary underline" href="/account?mode=login">sign in to your account here</Link>, then open this page again.</p>
         <form onSubmit={submit} className="mt-8 space-y-5">
           <label className="block text-sm font-medium">Email
             <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" required className="mt-2 h-11 w-full border bg-background px-3 outline-none focus:border-primary" />

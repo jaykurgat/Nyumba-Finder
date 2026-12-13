@@ -92,10 +92,10 @@ export async function POST(request: NextRequest, context: Context) {
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body.password === 'string' ? body.password : '';
     if (!email || !password) return json('Enter your email and password.', 400);
-    const user = await prisma.user.findUnique({ where: { email }, select: { id: true, passwordHash: true, status: true } });
+    const user = await prisma.user.findUnique({ where: { email }, select: { id: true, passwordHash: true, status: true, accessRole: true } });
     const valid = user?.passwordHash ? await verifyPassword(password, user.passwordHash).catch(() => false) : false;
     if (!user || !valid || user.status !== 'ACTIVE') return json('Email or password is incorrect.', 401);
-    if (SUPERLANDLORD_EMAILS.has(email)) {
+    if (SUPERLANDLORD_EMAILS.has(email) && user.accessRole !== 'ADMIN') {
       await prisma.user.update({ where: { id: user.id }, data: { accessRole: 'SUPERLANDLORD' } });
     }
     return setSession(NextResponse.json({ authenticated: true }), user.id);
@@ -252,13 +252,13 @@ export async function GET(request: NextRequest, context: Context) {
       if (!profileResponse.ok || !profile.sub || !profile.email || profile.email_verified !== true) return fail('google_email_unverified');
       const identity = await prisma.authIdentity.findUnique({
         where: { provider_providerAccountId: { provider: 'google', providerAccountId: String(profile.sub) } },
-        include: { user: { select: { id: true, email: true, status: true } } },
+        include: { user: { select: { id: true, email: true, status: true, accessRole: true } } },
       });
       let userId: string;
       if (identity) {
         if (identity.user.status !== 'ACTIVE') return fail('account_unavailable');
         userId = identity.userId;
-        if (identity.user.email && SUPERLANDLORD_EMAILS.has(identity.user.email.trim().toLowerCase())) {
+        if (identity.user.accessRole !== 'ADMIN' && identity.user.email && SUPERLANDLORD_EMAILS.has(identity.user.email.trim().toLowerCase())) {
           await prisma.user.update({ where: { id: userId }, data: { accessRole: 'SUPERLANDLORD' } });
         }
       } else {
