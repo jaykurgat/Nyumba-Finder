@@ -4,6 +4,7 @@ import { useState } from "react";
 
 type Asset = { id?: string; url: string; kind: "PROPERTY" | "LOGO" | "BANNER" | "UNRELATED"; permission: boolean; sourceUrl?: string | null };
 type Candidate = { url: string; alt: string; kind: Asset["kind"] };
+type ImageDuplicate = { id: string; kind: string; title: string; location: string; status: string; similarity: number };
 
 export default function ReviewCompletionPanel({ listing, onSaved, onPublish }: { listing: { id: string; sourceUrl: string; rawData: Record<string, any> | null; title: string; description: string; propertyType: string | null; price: number | null; location: string; imageUrls: string[]; source: { redisplayAllowed: boolean }; reviewImages: { id: string; kind: Asset["kind"]; reusePermitted: boolean; position: number; sourceUrl: string | null }[] }; onSaved: () => void; onPublish: () => void }) {
   const quick = listing.rawData?.quickImport ?? {};
@@ -21,19 +22,21 @@ export default function ReviewCompletionPanel({ listing, onSaved, onPublish }: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [saved, setSaved] = useState(false);
+  const [duplicatePrompt, setDuplicatePrompt] = useState<{ candidates: ImageDuplicate[]; file?: File; url?: string; kind?: Asset["kind"] } | null>(null);
   const photoCount = assets.filter(asset => asset.kind === "PROPERTY" && asset.permission && (!!asset.id || /^https:\/\//i.test(asset.url))).length;
   const completion = [!!listing.title.trim(), !!listing.description.trim(), !!listing.propertyType?.trim(), listing.price != null && listing.price > 0, !!listing.location.trim(), !!sourceUrl.trim() || manualException, photoCount > 0, duplicateChecked, verified];
   const completedCount = completion.filter(Boolean).length;
   const nextCheck = ["Add a title", "Add a description", "Choose a property type", "Enter a valid price", "Add the property location", "Add a source URL or document the manual-source exception", "Add at least one property photo and confirm reuse rights", "Check for duplicate listings", "Verify the property details and photos"].find((_, index) => !completion[index]);
 
-  async function addImage() {
+  async function addImage(confirmDuplicateImages = false) {
     if (!imageUrl.trim()) return;
     setBusy(true); setMessage("");
     try {
-      const response = await fetch("/api/admin/ai-importer/images", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "retrieve", listingId: listing.id, url: imageUrl.trim(), kind: "PROPERTY" }) });
+      const response = await fetch("/api/admin/ai-importer/images", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "retrieve", listingId: listing.id, url: imageUrl.trim(), kind: "PROPERTY", confirmDuplicateImages }) });
       const data = await response.json();
+      if (response.status === 409 && Array.isArray(data.duplicateImages)) { setDuplicatePrompt({ candidates: data.duplicateImages, url: imageUrl.trim(), kind: "PROPERTY" }); setMessage(data.message); return; }
       if (!response.ok) throw new Error(data.message || "Could not retrieve this image URL.");
-      setAssets(current => [...current, data.image]); setSaved(false); setImageUrl(""); setMessage("Image saved. Confirm its type and reuse permission."); onSaved();
+      setDuplicatePrompt(null); setAssets(current => [...current, data.image]); setSaved(false); setImageUrl(""); setMessage("Image saved. Confirm its type and reuse permission."); onSaved();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not retrieve this image URL."); }
     finally { setBusy(false); }
   }
@@ -49,26 +52,28 @@ export default function ReviewCompletionPanel({ listing, onSaved, onPublish }: {
     finally { setBusy(false); }
   }
 
-  async function retrieveImage(candidate: Candidate) {
+  async function retrieveImage(candidate: Candidate, confirmDuplicateImages = false) {
     setBusy(true); setMessage("");
     try {
-      const response = await fetch("/api/admin/ai-importer/images", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "retrieve", listingId: listing.id, url: candidate.url, kind: candidate.kind }) });
+      const response = await fetch("/api/admin/ai-importer/images", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "retrieve", listingId: listing.id, url: candidate.url, kind: candidate.kind, confirmDuplicateImages }) });
       const data = await response.json();
+      if (response.status === 409 && Array.isArray(data.duplicateImages)) { setDuplicatePrompt({ candidates: data.duplicateImages, url: candidate.url, kind: candidate.kind }); setMessage(data.message); return; }
       if (!response.ok) throw new Error(data.message || "Could not retrieve this image.");
-      setAssets(current => [...current, data.image]); setSaved(false); setMessage("Image saved to this review. Confirm its type and reuse permission."); onSaved();
+      setDuplicatePrompt(null); setAssets(current => [...current, data.image]); setSaved(false); setMessage("Image saved to this review. Confirm its type and reuse permission."); onSaved();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not retrieve this image."); }
     finally { setBusy(false); }
   }
 
-  async function uploadImage(file?: File) {
+  async function uploadImage(file?: File, confirmDuplicateImages = false) {
     if (!file) return;
-    const form = new FormData(); form.set("listingId", listing.id); form.set("file", file);
+    const form = new FormData(); form.set("listingId", listing.id); form.set("file", file); if (confirmDuplicateImages) form.set("confirmDuplicateImages", "true");
     setBusy(true); setMessage("");
     try {
       const response = await fetch("/api/admin/ai-importer/images", { method: "POST", body: form });
       const data = await response.json();
+      if (response.status === 409 && Array.isArray(data.duplicateImages)) { setDuplicatePrompt({ candidates: data.duplicateImages, file }); setMessage(data.message); return; }
       if (!response.ok) throw new Error(data.message || "Could not upload this image.");
-      setAssets(current => [...current, data.image]); setSaved(false); setMessage("Upload saved. Record reuse permission separately before approval."); onSaved();
+      setDuplicatePrompt(null); setAssets(current => [...current, data.image]); setSaved(false); setMessage("Upload saved. Record reuse permission separately before approval."); onSaved();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not upload this image."); }
     finally { setBusy(false); }
   }
@@ -117,6 +122,7 @@ export default function ReviewCompletionPanel({ listing, onSaved, onPublish }: {
       <button type="button" onClick={() => void removeImage(asset, index)} className="text-red-700">Remove</button>
     </div>)}
     <p className="text-[10px] text-[#718076]">Only photos marked as authorized for NyumbaFinder to display will be shown publicly. Confirm only photos we own or have permission to reuse. A source website’s access approval does not automatically grant photo rights. Three permitted photos are recommended. Logos, banners and unrelated images do not count.</p>
+    {duplicatePrompt && <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"><p className="font-semibold">Similar photos found. Compare before adding this image.</p><ul className="mt-2 space-y-1">{duplicatePrompt.candidates.map(candidate => <li key={candidate.kind + candidate.id}>{candidate.title} · {candidate.location || "Location not listed"} · {candidate.similarity}% similar · {candidate.kind === "PENDING_IMPORT" ? "pending import" : candidate.status.toLowerCase()}</li>)}</ul><div className="mt-3 flex gap-2"><button type="button" disabled={busy} onClick={() => duplicatePrompt.file ? void uploadImage(duplicatePrompt.file, true) : duplicatePrompt.url && duplicatePrompt.kind ? void retrieveImage({ url: duplicatePrompt.url, alt: "Property image", kind: duplicatePrompt.kind }, true) : void addImage(true)} className="rounded bg-amber-900 px-3 py-2 font-semibold text-white disabled:opacity-50">Add image anyway</button><button type="button" onClick={() => setDuplicatePrompt(null)} className="rounded border border-amber-700 px-3 py-2 font-semibold">Cancel</button></div></div>}
     <label className="block text-[11px] font-medium">Next: add or confirm the source URL
       <input type="url" value={sourceUrl} onChange={event => { setSourceUrl(event.target.value); setSaved(false); }} placeholder="https://…" className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs" />
     </label>
@@ -126,4 +132,3 @@ export default function ReviewCompletionPanel({ listing, onSaved, onPublish }: {
     <div className="flex flex-wrap items-center gap-2"><button type="button" disabled={busy} onClick={() => void save()} className="rounded bg-[#284b35] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">{busy ? "Saving…" : "Save review progress"}</button><button type="button" disabled={busy} onClick={onPublish} title="Publish with the saved title, price and location. You can edit and add photos afterward." className="rounded border border-[#54765b] px-3 py-2 text-[11px] font-semibold text-[#365f40] disabled:cursor-not-allowed disabled:opacity-40">Publish now and edit later</button><span role="status" className="text-[10px] text-[#526456]">{message}</span></div>
   </section>;
 }
-

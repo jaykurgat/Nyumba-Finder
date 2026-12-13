@@ -1,7 +1,5 @@
 // Explicit extensions allow the built-in Node test runner to load these helpers without a bundler.
-// @ts-expect-error Next and Node's strip-types runner both resolve this TypeScript module.
 import { assertPublicHttpsUrl } from './source-fetch.ts';
-// @ts-expect-error Node's strip-types test runner consumes the explicit extension.
 import { isSupportedImage } from '../image-validation.ts';
 
 export type ImageCandidate = { url: string; alt: string; kind: 'PROPERTY' | 'LOGO' | 'BANNER' | 'UNRELATED' };

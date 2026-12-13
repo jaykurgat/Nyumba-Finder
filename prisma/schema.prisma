@@ -135,10 +135,13 @@ model PropertyImage {
   data       Bytes?
   url        String?
   mimeType   String
+  exactHash  String?
+  perceptualHash String?
   createdAt  DateTime @default(now())
   property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
   @@index([propertyId])
+  @@index([perceptualHash])
 }
 
 model Property {
@@ -386,9 +389,12 @@ model ImportedListingImage {
   reusePermitted    Boolean        @default(false)
   position          Int            @default(0)
   sourceUrl         String?
+  exactHash         String?
+  perceptualHash    String?
   createdAt         DateTime       @default(now())
 
   @@index([externalListingId, position])
+  @@index([perceptualHash])
 }
 
 model PartnerContact {

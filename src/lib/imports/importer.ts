@@ -54,10 +54,13 @@ export async function importListing(sourceId: string, listing: ImportedListing, 
 
   const locationNode = await resolveLocation(listing.location);
   const linkedPropertyId = existingExternal?.propertyId ?? null;
-  const possibleDuplicate = linkedPropertyId ? null : await findExistingProperty(listing);
+  const possibleDuplicate = linkedPropertyId || manualPreliminary ? null : await findExistingProperty(listing);
+  const duplicateReview = (listing.rawData as any)?.quickImport?.duplicateReview;
+  const manuallyFlagged = Array.isArray(duplicateReview?.candidates) && duplicateReview.candidates.length > 0 && duplicateReview.distinctConfirmed !== true;
+  const detectedDuplicate = possibleDuplicate || (manuallyFlagged ? { id: duplicateReview.candidates[0]?.id ?? null } : null);
   const status = existingExternal?.status === 'REJECTED' ? 'REJECTED'
     : existingExternal?.status === 'IMPORTED' && linkedPropertyId ? 'IMPORTED'
-    : possibleDuplicate ? 'POSSIBLE_DUPLICATE' : 'PENDING_REVIEW';
+    : detectedDuplicate ? 'POSSIBLE_DUPLICATE' : 'PENDING_REVIEW';
 
   const data = {
     sourceUrl: listing.sourceUrl,
@@ -76,7 +79,8 @@ export async function importListing(sourceId: string, listing: ImportedListing, 
     rawData: {
       ...(listing.rawData && typeof listing.rawData === 'object' ? listing.rawData as Record<string, unknown> : {}),
       importer: 'AI_ASSISTED',
-      possibleDuplicatePropertyId: possibleDuplicate?.id ?? null,
+      possibleDuplicatePropertyId: detectedDuplicate?.id ?? null,
+      quickImport: { ...(listing.rawData as any)?.quickImport, ...(duplicateReview ? { duplicateReview } : {}) },
       currency: (listing.rawData as any)?.currency ?? null,
       listingType: (listing.rawData as any)?.quickImport?.listingType ?? 'FOR_SALE',
     } as any,

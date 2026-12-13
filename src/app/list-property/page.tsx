@@ -28,8 +28,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Trash2, Home, MapPin, Navigation, Search, X, Sparkles, Video } from "lucide-react";
 import type { Property } from "@/types/property";
-
-const amenitiesList = ["Parking", "Swimming Pool", "Gym", "Security", "Balcony", "Garden", "Internet Ready", "Servant Quarters", "Lift", "Water Included", "Beach Access", "Air Conditioning"] as const;
+import { PROPERTY_AMENITIES } from "@/lib/property-amenities";
 
 const phoneRegex = new RegExp(
   /^([+]?[\s0-9]+)?(\d{3}|[(]?[0-9]+[)])?([-]?[\s]?[0-9])+$/
@@ -89,6 +88,8 @@ export default function ListPropertyPage() {
   const { toast } = useToast();
 
   const [isLoading, setIsLoading] = useState(false);
+  const [duplicateImages, setDuplicateImages] = useState<Array<{ id: string; kind: string; title: string; location: string; status: string; similarity: number }>>([]);
+  const [customAmenity, setCustomAmenity] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [uploadedVideoUrls, setUploadedVideoUrls] = useState<string[]>([]);
   const [videoUploadProgress, setVideoUploadProgress] = useState(0);
@@ -147,6 +148,8 @@ export default function ListPropertyPage() {
   const watchedListingType = form.watch('listingType');
   const watchedPropertyType = form.watch('propertyType');
   const watchedPropertyCategory = form.watch('propertyCategory');
+  const selectedAmenities = form.watch('amenities') || [];
+  const amenitiesList = Array.from(new Set([...PROPERTY_AMENITIES, ...selectedAmenities]));
 
   useEffect(() => {
     let cancelled = false;
@@ -503,7 +506,7 @@ export default function ListPropertyPage() {
     }
   };
 
-  async function onSubmit(values: FormSchemaType) {
+  async function onSubmit(values: FormSchemaType, confirmDuplicateImages = false) {
     setIsLoading(true);
 
     try {
@@ -542,6 +545,7 @@ export default function ListPropertyPage() {
       if (partnerMode === "new" || (partnerMode === "existing" && selectedPartnerContactId)) formData.append('partnerContact', JSON.stringify(partnerDetails));
       formData.append('amenities', JSON.stringify(values.amenities || []));
       formData.append('videos', JSON.stringify([...(values.videos || []), ...uploadedVideoUrls].slice(0, 5)));
+      if (confirmDuplicateImages) formData.append('confirmDuplicateImages', 'true');
 
       const existingImages: string[] = [];
       const imageOrder: ({ type: 'existing'; url: string } | { type: 'upload'; index: number })[] = [];
@@ -573,9 +577,15 @@ export default function ListPropertyPage() {
       });
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({ message: "An unknown error occurred with the server." }));
+        if (response.status === 409 && Array.isArray(errorData.duplicateImages)) {
+          setDuplicateImages(errorData.duplicateImages);
+          toast({ title: 'Similar photos found', description: 'Review the matching listings before continuing.' });
+          return;
+        }
         throw new Error(errorData.message || `Server responded with ${response.status}`);
       }
 
+      setDuplicateImages([]);
       const result = await response.json();
       if (!isEditMode) {
         trackGoogleAdsConversion(process.env.NEXT_PUBLIC_GOOGLE_ADS_PROPERTY_LISTING_LABEL);
@@ -624,7 +634,7 @@ export default function ListPropertyPage() {
           </CardHeader>
           <CardContent className="px-5 py-6 md:px-7 md:py-8">
               <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" suppressHydrationWarning>
+                <form onSubmit={form.handleSubmit(values => onSubmit(values))} className="space-y-6" suppressHydrationWarning>
                   <FormField
                     control={form.control}
                     name="title"
@@ -1035,7 +1045,17 @@ export default function ListPropertyPage() {
                         <FormItem>
                           <div className="mb-4">
                             <FormLabel className="text-base">Amenities</FormLabel>
-                            <FormDescription>Select all available amenities.</FormDescription>
+                            <FormDescription>Select available amenities or add a feature that is not listed.</FormDescription>
+                          </div>
+                          <div className="mb-4 flex gap-2">
+                            <Input value={customAmenity} onChange={(event) => setCustomAmenity(event.target.value)} placeholder="Add another amenity" maxLength={60} />
+                            <Button type="button" variant="outline" onClick={() => {
+                              const value = customAmenity.trim();
+                              if (value && !selectedAmenities.some((item) => item.toLowerCase() === value.toLowerCase())) {
+                                form.setValue('amenities', [...selectedAmenities, value], { shouldDirty: true, shouldValidate: true });
+                              }
+                              setCustomAmenity("");
+                            }}>Add</Button>
                           </div>
                           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                           {amenitiesList.map((item) => (
@@ -1239,7 +1259,8 @@ export default function ListPropertyPage() {
                     </div>
                   </div>
 
-                  <Button type="submit" className="w-full" disabled={isLoading || isUploading}>
+                  {duplicateImages.length > 0 && <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">Some photos look similar to listings already in Nyumba-Finder.</p><ul className="mt-2 space-y-1 text-xs">{duplicateImages.map(candidate => <li key={candidate.kind + candidate.id}>{candidate.title} · {candidate.location || 'Location not listed'} · {candidate.similarity}% similar · {candidate.kind === 'PENDING_IMPORT' ? 'pending import' : candidate.status.toLowerCase()}</li>)}</ul><div className="mt-3 flex flex-wrap gap-2"><Button type="button" disabled={isLoading || isUploading} onClick={() => form.handleSubmit(values => onSubmit(values, true))()}>{isLoading ? 'Checking photos…' : 'Continue after review'}</Button><Button type="button" variant="outline" onClick={() => setDuplicateImages([])}>Review and change photos</Button></div><p className="mt-2 text-xs">Your listing will still follow the usual review and publication rules.</p></div>}
+                  <Button type="submit" className="w-full" disabled={isLoading || isUploading || duplicateImages.length > 0}>
                     {isLoading ? (
                         <>
                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />

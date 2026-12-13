@@ -11,8 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PROPERTY_AMENITIES } from "@/lib/property-amenities";
 
-const amenities = ["Parking","Swimming Pool","Gym","Security","Balcony","Garden","Internet Ready","Servant Quarters","Lift","Water Included","Beach Access","Air Conditioning"];
+const amenities = PROPERTY_AMENITIES;
 
 const schema = z.object({
   propertyCategory: z.string().optional(),

@@ -158,16 +158,42 @@ export async function PATCH(request: NextRequest) {
       const location = clean(body.location);
       const propertyType = clean(body.propertyType);
       const price = body.price == null || body.price === '' ? null : Number(body.price);
+      const propertyCategory = ['RESIDENTIAL', 'COMMERCIAL', 'LAND'].includes(body.propertyCategory) ? body.propertyCategory : null;
+      const listingType = ['FOR_SALE', 'FOR_RENT'].includes(body.listingType) ? body.listingType : null;
+      const pricePeriod = ['ONE_TIME', 'MONTH', 'WEEK', 'DAY'].includes(body.pricePeriod) ? body.pricePeriod : null;
+      const currency = clean(body.currency).slice(0, 12);
+      const bedrooms = body.bedrooms == null || body.bedrooms === '' ? null : Number(body.bedrooms);
+      const bathrooms = body.bathrooms == null || body.bathrooms === '' ? null : Number(body.bathrooms);
+      const sizeSqm = body.sizeSqm == null || body.sizeSqm === '' ? null : Number(body.sizeSqm);
+      const amenities: string[] = Array.isArray(body.amenities) ? Array.from(new Set<string>(body.amenities.filter((value: unknown): value is string => typeof value === 'string').map((value: string) => value.trim()).filter(Boolean))).slice(0, 60) : [];
       if (!title || !propertyType) return NextResponse.json({ message: 'A title and property type are required.' }, { status: 400 });
       if (price !== null && (!Number.isFinite(price) || price <= 0)) return NextResponse.json({ message: 'Enter a valid positive price or leave it blank.' }, { status: 400 });
+      if (price !== null && currency && !/^(KES|KSh)$/i.test(currency)) return NextResponse.json({ message: 'Only KES prices can be published through the existing property form. Keep the price blank until it is verified in KES.' }, { status: 400 });
+      if (!propertyCategory || !listingType || !pricePeriod) return NextResponse.json({ message: 'Choose a supported category, listing type and price period.' }, { status: 400 });
+      if ([bedrooms, bathrooms].some(value => value !== null && (!Number.isInteger(value) || value < 0 || value > 100)) || (sizeSqm !== null && (!Number.isFinite(sizeSqm) || sizeSqm <= 0))) return NextResponse.json({ message: 'Check the bedroom, bathroom and area values.' }, { status: 400 });
       const existing = await prisma.externalListing.findUnique({ where: { id }, select: { id: true, rawData: true } });
       if (!existing) return NextResponse.json({ message: 'Imported listing not found.' }, { status: 404 });
       const rawData = existing.rawData && typeof existing.rawData === 'object' && !Array.isArray(existing.rawData) ? existing.rawData as Record<string, unknown> : {};
+      const quick = rawData.quickImport && typeof rawData.quickImport === 'object' && !Array.isArray(rawData.quickImport) ? rawData.quickImport as Record<string, unknown> : {};
       await prisma.externalListing.update({
         where: { id },
-        data: { title, description, location, propertyType, price, rawData: { ...rawData, adminCorrections: { updatedAt: new Date().toISOString() } } as any },
+        data: { title, description, location, propertyType, price, bedrooms, bathrooms, sizeSqm, amenities,
+          rawData: { ...rawData, quickImport: { ...quick, propertyCategory, listingType, pricePeriod, currency: currency || 'KES' }, adminCorrections: { updatedAt: new Date().toISOString() } } as any },
       });
       return NextResponse.json({ message: 'Listing corrections saved.' });
+    }
+
+    if (action === 'mark-distinct') {
+      if (!id) return NextResponse.json({ message: 'Listing ID is required.' }, { status: 400 });
+      const external = await prisma.externalListing.findUnique({ where: { id }, select: { id: true, status: true, rawData: true } });
+      if (!external) return NextResponse.json({ message: 'Imported listing not found.' }, { status: 404 });
+      if (external.status !== 'POSSIBLE_DUPLICATE') return NextResponse.json({ message: 'This listing is not awaiting duplicate review.' }, { status: 409 });
+      const raw = external.rawData && typeof external.rawData === 'object' && !Array.isArray(external.rawData) ? external.rawData as Record<string, any> : {};
+      const quick = raw.quickImport && typeof raw.quickImport === 'object' ? raw.quickImport : {};
+      if (!Array.isArray(quick.duplicateReview?.candidates) || quick.duplicateReview.candidates.length === 0) return NextResponse.json({ message: 'No candidate comparison is recorded for this listing.' }, { status: 409 });
+      await prisma.externalListing.update({ where: { id }, data: { status: 'PENDING_REVIEW', rawData: { ...raw, quickImport: { ...quick, duplicateReview: { ...quick.duplicateReview, distinctConfirmed: true, distinctConfirmedAt: new Date().toISOString() } } } as any } });
+      await prisma.auditLog.create({ data: { action: 'AI_IMPORT_DUPLICATE_MARKED_DISTINCT', entityType: 'ExternalListing', entityId: id, details: { candidateIds: quick.duplicateReview.candidates.map((candidate: any) => candidate.id) } } });
+      return NextResponse.json({ message: 'Marked as distinct after administrator review. It remains private until approved.' });
     }
 
     if (action === 'complete-listing') {
@@ -228,7 +254,7 @@ export async function PATCH(request: NextRequest) {
       where: { status: { in: ['ACTIVE', 'EXPIRED', 'SUSPENDED'] }, price: { gte: publishPrice * 0.95, lte: publishPrice * 1.05 }, ...(external.bedrooms != null ? { bedrooms: external.bedrooms } : {}) },
       select: { title: true, location: true, price: true, bedrooms: true }, take: 100,
     });
-    if (candidates.some(candidate => isLikelyDuplicateProperty(candidate, external))) return NextResponse.json({ message: 'A matching property exists. Resolve the possible duplicate before approval.' }, { status: 409 });
+    if (review.duplicateReview?.distinctConfirmed !== true && candidates.some(candidate => isLikelyDuplicateProperty(candidate, external))) return NextResponse.json({ message: 'A matching property exists. Resolve the possible duplicate before approval.' }, { status: 409 });
 
     const locationText = external.location.trim();
     const locationNode = await prisma.locationNode.findFirst({
@@ -271,7 +297,7 @@ export async function PATCH(request: NextRequest) {
         amenities: external.amenities,
         images: external.imageUrls,
         propertyImages: external.reviewImages.filter(image => image.kind === 'PROPERTY' && image.reusePermitted).length ? {
-          create: external.reviewImages.filter(image => image.kind === 'PROPERTY' && image.reusePermitted).map(image => ({ data: image.data, mimeType: image.mimeType })),
+          create: external.reviewImages.filter(image => image.kind === 'PROPERTY' && image.reusePermitted).map(image => ({ data: image.data, mimeType: image.mimeType, exactHash: image.exactHash, perceptualHash: image.perceptualHash })),
         } : undefined,
         propertyCategory,
         propertyType,
@@ -314,4 +340,3 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ message: 'Unable to remove source.' }, { status: 500 });
   }
 }
-

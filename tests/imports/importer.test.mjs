@@ -5,6 +5,7 @@ import { normalizePropertyContent } from '../../src/lib/imports/page-content.ts'
 import { acquireListingPage, assertPublicHttpsUrl, fetchListingPage, needsBrowserRendering } from '../../src/lib/imports/source-fetch.ts';
 import { generateGeminiJson } from '../../src/lib/imports/gemini.ts';
 import { isLikelyDuplicateProperty } from '../../src/lib/imports/duplicates.ts';
+import { canonicalizePropertyUrl, compareDuplicateListings, contentFingerprint } from '../../src/lib/imports/duplicates.ts';
 import { normalizeExtractionEvidence } from '../../src/lib/imports/evidence.ts';
 import { extractRuleBasedProperty } from '../../src/lib/imports/rule-based-extraction.ts';
 import { earlyPublishReadiness, reviewChecklist } from '../../src/lib/imports/review-checklist.ts';
@@ -49,6 +50,27 @@ test('rule-based outage fallback returns evidenced PropertyPro fields without Ge
   assert.ok(result.fieldEvidence.bedrooms.includes('2 Bedroom'));
   assert.ok(result.missingFields.includes('bathrooms'));
   assert.equal(result.amenities.length, 0);
+});
+
+test('rule-based listing copy keeps concrete source facts and uses natural property wording', () => {
+  const content = [
+    'PAGE TITLE: Three Bedroom Apartment for rent in Kilimani Nairobi',
+    'Description: Bright three bedroom apartment in Kilimani Nairobi, KSh 85,000 per month. Includes two bathrooms, parking, a balcony and reliable water supply.',
+    'VISIBLE PAGE TEXT:',
+    'Three Bedroom Apartment for rent',
+    'Kilimani Nairobi KSh 85,000 per month',
+    '3 bedrooms 2 bathrooms Parking Balcony',
+  ].join('\n');
+  const result = extractRuleBasedProperty(content, 'https://example.co.ke/property/one');
+  assert.ok(result);
+  assert.equal(result.bedrooms, 3);
+  assert.equal(result.bathrooms, 2);
+  assert.ok(result.amenities.includes('Parking'));
+  assert.ok(result.amenities.includes('Balcony'));
+  assert.match(result.generatedDescription, /Kilimani Nairobi/i);
+  assert.match(result.generatedDescription, /KSh 85,000/);
+  assert.match(result.generatedDescription, /reliable water supply/i);
+  assert.doesNotMatch(result.generatedDescription, /Discover|Introducing|AI-powered/i);
 });
 
 test('rule-based fallback refuses ambiguous sale and rent pages', () => {
@@ -387,6 +409,42 @@ test('saving extracted data does not make another Gemini request', async () => {
   const source = await readFile(new URL('../../src/app/api/admin/ai-importer/quick-import/route.ts', import.meta.url), 'utf8');
   assert.equal((source.match(/analyseWithAi\(pageContent/g) || []).length, 1);
   assert.match(source, /await importListing\(source\.id, listing, false\)/);
+});
+
+test('duplicate detector canonicalizes tracking and equivalent URL variants', () => {
+  assert.equal(canonicalizePropertyUrl('https://www.Example.com/listing/123/?utm_source=x&fbclid=abc#photos'), 'https://example.com/listing/123');
+  assert.equal(canonicalizePropertyUrl('https://example.com/listing/123'), 'https://example.com/listing/123');
+  assert.equal(canonicalizePropertyUrl('https://example.com/listing/123?ref=home'), 'https://example.com/listing/123');
+});
+
+test('duplicate detector flags exact normalized text and revised prices on the same canonical URL', () => {
+  const old = { title: 'Two Bedroom Flat', description: 'Bright 2 bedroom apartment in Kilimani, Nairobi. Rent KES 70,000.', sourceUrl: 'https://www.example.com/p/1?utm_campaign=may', location: 'Kilimani, Nairobi', price: 70000, currency: 'KES', bedrooms: 2, bathrooms: 1, propertyType: 'Apartment', listingType: 'FOR_RENT', propertyCategory: 'RESIDENTIAL', sizeSqm: 80 };
+  assert.ok(contentFingerprint('Bright 2 bedroom apartment in Kilimani, Nairobi! Rent KES 70,000.') === contentFingerprint(old.description));
+  assert.equal(compareDuplicateListings(old, { ...old, sourceUrl: 'https://example.com/p/1#details' })?.classification, 'EXACT_DUPLICATE');
+  const revision = compareDuplicateListings(old, { ...old, price: 75000, description: 'Bright 2 bedroom apartment in Kilimani, Nairobi. Rent KES 75,000.', sourceUrl: 'https://example.com/p/1' });
+  assert.equal(revision?.classification, 'UPDATE_CANDIDATE');
+  assert.ok(revision?.reasons.some(reason => reason.includes('Price changed')));
+});
+
+test('duplicate detector finds cross-source near wording with matching property attributes', () => {
+  const existing = { title: 'Affordable 1 Bedroom Apartment in Uthiru', description: 'Rent KES 14,000 monthly. Located in Uthiru Ndumbuini, with balcony, fitted kitchen cabinets and 24-hour water.', location: 'Uthiru Ndumbuini', price: 14000, currency: 'KES', bedrooms: 1, bathrooms: 1, propertyType: 'Apartment', listingType: 'FOR_RENT', propertyCategory: 'RESIDENTIAL', sizeSqm: 42 };
+  const incoming = { title: 'One Bedroom Apartment for Rent – Uthiru Ndumbuini', description: 'KES 14,000 per month. Balcony, kitchen cabinets, and constant water supply in Uthiru Ndumbuini.', sourceUrl: 'https://another-site.example/property/99', location: 'Uthiru Ndumbuini', price: 14000, currency: 'KES', bedrooms: 1, bathrooms: 1, propertyType: 'Apartment', listingType: 'FOR_RENT', propertyCategory: 'RESIDENTIAL', sizeSqm: 42 };
+  const match = compareDuplicateListings(existing, incoming);
+  assert.equal(match?.classification, 'POSSIBLE_DUPLICATE');
+  assert.ok(match?.reasons.some(reason => reason.includes('Matching details')));
+});
+
+test('generic similar descriptions alone do not create a duplicate match', () => {
+  const generic = 'Beautiful home in a great location. Contact us today to arrange a viewing.';
+  assert.equal(compareDuplicateListings({ title: 'Lovely home', description: generic }, { title: 'Beautiful home', description: generic }), null);
+});
+
+test('quick import checks pending imports and already-published Nyumba-Finder listings', async () => {
+  const source = await readFile(new URL('../../src/app/api/admin/ai-importer/quick-import/route.ts', import.meta.url), 'utf8');
+  assert.match(source, /prisma\.externalListing\.findMany/);
+  assert.match(source, /prisma\.property\.findMany/);
+  assert.match(source, /'ACTIVE', 'EXPIRED', 'SUSPENDED'/);
+  assert.match(source, /kind: 'PUBLISHED_PROPERTY'/);
 });
 
 test('source image discovery resolves relative links and flags logos and banners', () => {

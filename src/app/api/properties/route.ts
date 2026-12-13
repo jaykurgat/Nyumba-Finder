@@ -7,6 +7,7 @@ import { getCurrentUser } from '@/lib/user-auth';
 import { isAdminSession } from '@/lib/admin-auth';
 import { isSupportedImage } from '@/lib/security';
 import { storePropertyImage } from '@/lib/property-image-storage';
+import { findPropertyImageDuplicatesForSet, fingerprintPropertyImage, imageFingerprintSimilarity, type ImageFingerprint } from '@/lib/image-duplicates';
 
 const getString = (value: unknown, defaultValue = '') =>
   typeof value === 'string' ? value : defaultValue;
@@ -287,7 +288,7 @@ export async function POST(request: NextRequest) {
 
     const contentType = request.headers.get('content-type') || '';
     const rawData: Record<string, unknown> = {};
-    const uploadedImages: { data: Uint8Array<ArrayBuffer>; mimeType: string }[] = [];
+    const uploadedImages: ({ data: Uint8Array<ArrayBuffer>; mimeType: string } & Partial<ImageFingerprint>)[] = [];
 
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData();
@@ -330,6 +331,22 @@ export async function POST(request: NextRequest) {
       }
     } else {
       Object.assign(rawData, await request.json());
+    }
+
+    const fingerprints: ImageFingerprint[] = [];
+    for (const image of uploadedImages) {
+      const fingerprint = await fingerprintPropertyImage(image.data);
+      Object.assign(image, fingerprint);
+      fingerprints.push(fingerprint);
+    }
+    const imageDuplicates = await findPropertyImageDuplicatesForSet(fingerprints, { includePendingImports: true });
+    for (let i = 0; i < fingerprints.length; i++) for (let j = 0; j < i; j++) {
+      const similarity = imageFingerprintSimilarity(fingerprints[i], fingerprints[j]);
+      if (similarity != null) imageDuplicates.push({ id: `selected-${j + 1}`, kind: 'PROPERTY', title: `another selected photo (${j + 1})`, location: '', status: 'CURRENT_UPLOAD', similarity });
+    }
+    const uniqueImageDuplicates = [...new Map(imageDuplicates.map(match => [`${match.kind}:${match.id}`, match])).values()];
+    if (uniqueImageDuplicates.length && rawData.confirmDuplicateImages !== 'true' && rawData.confirmDuplicateImages !== true) {
+      return NextResponse.json({ message: 'Some photos look similar to images already in Nyumba-Finder. Review the matches before continuing.', duplicateImages: uniqueImageDuplicates }, { status: 409 });
     }
 
     const title = getString(rawData.title, 'Untitled Property');
@@ -474,6 +491,8 @@ export async function POST(request: NextRequest) {
               data: null,
               url: imageUrl,
               mimeType: image.mimeType,
+              exactHash: image.exactHash,
+              perceptualHash: image.perceptualHash,
             },
             select: { id: true, url: true },
           });

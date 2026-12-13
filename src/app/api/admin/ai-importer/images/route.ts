@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/require-admin';
 import { fetchListingPage } from '@/lib/imports/source-fetch';
 import { discoverPropertyImages, downloadPublicImage } from '@/lib/imports/source-images';
 import { isSupportedImage } from '@/lib/security';
+import { findPropertyImageDuplicates, fingerprintPropertyImage } from '@/lib/image-duplicates';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -44,8 +45,11 @@ export async function POST(request: NextRequest) {
       const data = new Uint8Array(await file.arrayBuffer());
       const mimeType = file.type.toLowerCase();
       if (!isSupportedImage(data, mimeType) || !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) return NextResponse.json({ message: 'Upload a valid JPEG, PNG or WebP image.' }, { status: 415 });
+      const fingerprint = await fingerprintPropertyImage(data);
+      const duplicateImages = await findPropertyImageDuplicates(fingerprint, { includePendingImports: true });
+      if (duplicateImages.length && form.get('confirmDuplicateImages') !== 'true') return NextResponse.json({ message: 'Similar property photos already exist. Review these matches before continuing.', duplicateImages }, { status: 409 });
       const position = await prisma.importedListingImage.count({ where: { externalListingId: listingId } });
-      const image = await prisma.importedListingImage.create({ data: { externalListingId: listingId, data: data as Uint8Array<ArrayBuffer>, mimeType, kind: 'PROPERTY', position } });
+      const image = await prisma.importedListingImage.create({ data: { externalListingId: listingId, data: data as Uint8Array<ArrayBuffer>, mimeType, kind: 'PROPERTY', position, ...fingerprint } });
       return NextResponse.json({ image: { id: image.id, url: `/api/admin/ai-importer/images?id=${image.id}`, kind: image.kind, permission: image.reusePermitted, position: image.position } }, { status: 201 });
     }
 
@@ -78,9 +82,12 @@ export async function POST(request: NextRequest) {
       const kind = kinds.includes(body.kind) ? body.kind : 'PROPERTY';
       if (!url) return NextResponse.json({ message: 'Select a source image URL.' }, { status: 400 });
       const downloaded = await downloadPublicImage(url);
+      const fingerprint = await fingerprintPropertyImage(downloaded.data);
+      const duplicateImages = kind === 'PROPERTY' ? await findPropertyImageDuplicates(fingerprint, { includePendingImports: true }) : [];
+      if (duplicateImages.length && body.confirmDuplicateImages !== true) return NextResponse.json({ message: 'Similar property photos already exist. Review these matches before continuing.', duplicateImages }, { status: 409 });
       const position = await prisma.importedListingImage.count({ where: { externalListingId: listingId } });
       if (position >= 12) return NextResponse.json({ message: 'A listing can have up to 12 review images.' }, { status: 400 });
-      const image = await prisma.importedListingImage.create({ data: { externalListingId: listingId, data: downloaded.data as Uint8Array<ArrayBuffer>, mimeType: downloaded.mimeType, sourceUrl: downloaded.sourceUrl, kind, position } });
+      const image = await prisma.importedListingImage.create({ data: { externalListingId: listingId, data: downloaded.data as Uint8Array<ArrayBuffer>, mimeType: downloaded.mimeType, sourceUrl: downloaded.sourceUrl, kind, position, ...fingerprint } });
       return NextResponse.json({ image: { id: image.id, url: `/api/admin/ai-importer/images?id=${image.id}`, kind: image.kind, permission: image.reusePermitted, position: image.position } }, { status: 201 });
     }
     return NextResponse.json({ message: 'Unsupported image action.' }, { status: 400 });

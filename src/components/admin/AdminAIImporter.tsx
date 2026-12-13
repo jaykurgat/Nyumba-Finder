@@ -6,6 +6,7 @@ import ImportDiagnosticPanel from "./ImportDiagnosticPanel";
 import ReviewCompletionPanel from "./ReviewCompletionPanel";
 import { downloadAdminCsv } from "@/lib/admin-csv";
 import { useEffect, useState } from "react";
+import { PROPERTY_AMENITIES } from "@/lib/property-amenities";
 
 type Source = {
   id: string; name: string; baseUrl: string; listingUrl: string | null; listingPatterns: string[]; enabled: boolean;
@@ -16,6 +17,7 @@ type Scan = { id: string; status: string; discovered: number; processed: number;
 type Listing = {
   id: string; title: string; description: string; price: number | null; bedrooms: number | null;
   bathrooms: number | null; propertyType: string | null; location: string; sourceUrl: string;
+  sizeSqm: number | null; amenities: string[];
   imageUrls: string[]; status: string; source: { name: string; redisplayAllowed: boolean };
   reviewImages: { id: string; kind: "PROPERTY" | "LOGO" | "BANNER" | "UNRELATED"; reusePermitted: boolean; position: number; mimeType: string; sourceUrl: string | null }[];
   rawData: Record<string, unknown> | null;
@@ -62,6 +64,15 @@ export default function AdminAIImporter() {
   const [editPrice, setEditPrice] = useState("");
   const [editLocation, setEditLocation] = useState("");
   const [editPropertyType, setEditPropertyType] = useState("");
+  const [editCategory, setEditCategory] = useState("RESIDENTIAL");
+  const [editListingType, setEditListingType] = useState("FOR_SALE");
+  const [editPricePeriod, setEditPricePeriod] = useState("ONE_TIME");
+  const [editCurrency, setEditCurrency] = useState("KES");
+  const [editBedrooms, setEditBedrooms] = useState("");
+  const [editBathrooms, setEditBathrooms] = useState("");
+  const [editArea, setEditArea] = useState("");
+  const [editAmenities, setEditAmenities] = useState<string[]>([]);
+  const [newAmenity, setNewAmenity] = useState("");
 
   async function load() {
     setLoading(true); setError("");
@@ -163,12 +174,28 @@ export default function AdminAIImporter() {
     finally { setBusy(""); }
   }
 
+  async function markDistinct(id: string) {
+    if (!window.confirm("After comparing the recorded matches, mark this property as distinct? It will remain private and still needs normal approval.")) return;
+    setBusy(id); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/admin/ai-importer", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action: "mark-distinct" }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not resolve duplicate review.");
+      setNotice(data.message); await load();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not resolve duplicate review."); }
+    finally { setBusy(""); }
+  }
+
   async function saveListingEdits(id: string) {
     setBusy("edit:" + id); setError(""); setNotice("");
     try {
       const response = await fetch("/api/admin/ai-importer", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         id, action: "edit-listing", title: editTitle, description: editDescription,
         price: editPrice === "" ? null : Number(editPrice), location: editLocation, propertyType: editPropertyType,
+        propertyCategory: editCategory, listingType: editListingType, pricePeriod: editPricePeriod,
+        currency: editCurrency,
+        bedrooms: editBedrooms === "" ? null : Number(editBedrooms), bathrooms: editBathrooms === "" ? null : Number(editBathrooms),
+        sizeSqm: editArea === "" ? null : Number(editArea), amenities: editAmenities,
       }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not save listing edits.");
@@ -181,6 +208,16 @@ export default function AdminAIImporter() {
     setEditingListingId(item.id); setEditTitle(item.title); setEditDescription(item.description || "");
     setEditPrice(item.price == null ? "" : String(item.price)); setEditLocation(item.location || "");
     setEditPropertyType(item.propertyType || "");
+    const quick = item.rawData?.quickImport as Record<string, unknown> | undefined;
+    setEditCategory(typeof quick?.propertyCategory === "string" ? quick.propertyCategory : "RESIDENTIAL");
+    setEditListingType(typeof quick?.listingType === "string" ? quick.listingType : "FOR_SALE");
+    setEditPricePeriod(typeof quick?.pricePeriod === "string" ? quick.pricePeriod : "ONE_TIME");
+    setEditCurrency(typeof quick?.currency === "string" ? quick.currency : "KES");
+    setEditBedrooms(item.bedrooms == null ? "" : String(item.bedrooms));
+    setEditBathrooms(item.bathrooms == null ? "" : String(item.bathrooms));
+    setEditArea(item.sizeSqm == null ? "" : String(item.sizeSqm));
+    setEditAmenities(Array.isArray(item.amenities) ? item.amenities : []);
+    setNewAmenity("");
   }
 
   return (
@@ -207,11 +244,13 @@ export default function AdminAIImporter() {
           <div className="rounded-2xl border border-[#e1e7df] bg-white p-5 shadow-[0_2px_8px_rgba(31,48,35,.035)]">
             <div className="mb-4"><h2 className="text-lg font-semibold">Approved source websites</h2><p className="mt-1 text-xs leading-5 text-[#7a877d]">Add a website only when you have permission to access it automatically. Image reuse requires separate permission.</p></div>
             <div className="space-y-3">
-              {sources.map(source => <div key={source.id} className="rounded-xl border border-[#edf0eb] p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">{source.name}</p><p className="mt-0.5 break-all text-xs text-[#7b887e]">{source.baseUrl}</p></div><span className={"rounded-full px-2.5 py-1 text-[11px] font-semibold " + (source.enabled && source.accessApproved ? "bg-[#edf6eb] text-[#47734c]" : "bg-[#f4f1e9] text-[#8a7444]")}>{source.enabled && source.accessApproved ? "Ready to scan" : "Disabled / not approved"}</span></div>
+              {sources.map(source => <details key={source.id} className="group rounded-xl border border-[#edf0eb] bg-white">
+                <summary className="grid cursor-pointer list-none grid-cols-[minmax(180px,1.4fr)_minmax(170px,1fr)_minmax(130px,.8fr)_auto] items-center gap-3 px-3 py-3 [&::-webkit-details-marker]:hidden"><span className="truncate text-sm font-semibold">{source.name}</span><span className="truncate text-xs text-[#7b887e]">{source.baseUrl}</span><span className="text-xs text-[#78857b]">{source.redisplayAllowed ? "Image reuse approved" : "No image reuse permission"}</span><span className="flex items-center gap-2"><span className={"rounded-full px-2.5 py-1 text-[11px] font-semibold " + (source.enabled && source.accessApproved ? "bg-[#edf6eb] text-[#47734c]" : "bg-[#f4f1e9] text-[#8a7444]")}>{source.enabled && source.accessApproved ? "Ready" : "Disabled"}</span><span className="text-[#7b887e] transition-transform group-open:rotate-180">⌄</span></span></summary>
+                <div className="border-t border-[#edf0eb] p-3">
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#78857b]"><span>{source.redisplayAllowed ? "Image reuse approved" : "No image reuse permission"}</span><div className="flex flex-wrap gap-2"><button disabled={!!busy} onClick={() => editSource(source)} className="rounded-lg border border-[#dce4da] px-3 py-2 font-semibold text-[#365f40] disabled:opacity-40">Edit</button><button disabled={!!busy} onClick={() => void removeSource(source)} className="rounded-lg border border-[#eadbd6] px-3 py-2 font-semibold text-[#986254] disabled:opacity-40">{busy === "delete:" + source.id ? "Removing…" : "Remove"}</button><button disabled={!source.enabled || !source.accessApproved || !!busy} onClick={() => void runSource(source.name)} className="rounded-lg bg-[#284b35] px-3 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">{busy === "run:" + source.name ? "Scanning…" : "Scan source"}</button></div></div>
                 {source.lastError && <p className="mt-2 whitespace-pre-wrap text-xs text-red-700">{source.lastError}</p>}
-              </div>)}
+                </div>
+              </details>)}
               {sources.length === 0 && <p className="rounded-xl border border-dashed border-[#dfe6dd] px-4 py-6 text-center text-sm text-[#829087]">No sources configured yet.</p>}
             </div>
           </div>
@@ -235,8 +274,9 @@ export default function AdminAIImporter() {
         <section className="mt-7">
           <div className="mb-3"><h2 className="text-xl font-semibold">Scan activity</h2><p className="mt-1 text-xs text-[#7b887e]">Saved listing jobs can be resumed without repeating completed work.</p></div>
           <div className="grid gap-3 md:grid-cols-2">
-            {scans.map(scan => <div key={scan.id} className="rounded-xl border border-[#e1e7df] bg-white p-4">
-              <div className="flex items-center justify-between"><p className="text-sm font-semibold">{scan.source.name}</p><span className="text-[11px] font-semibold uppercase text-[#64856b]">{scan.status}</span></div>
+            {scans.map(scan => <details key={scan.id} className="group rounded-xl border border-[#e1e7df] bg-white">
+              <summary className="grid cursor-pointer list-none grid-cols-[minmax(150px,1fr)_minmax(120px,.7fr)_minmax(240px,1.5fr)_auto] items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden"><span className="truncate text-sm font-semibold">{scan.source.name}</span><span className="text-[11px] font-semibold uppercase text-[#64856b]">{scan.status}</span><span className="text-xs text-[#718076]">{scan.processed}/{scan.discovered} processed · {scan.queued} queued · {scan.possibleDuplicates} duplicates · {scan.failed} failed</span><span className="text-[#7b887e] transition-transform group-open:rotate-180">⌄</span></summary>
+              <div className="border-t border-[#edf0eb] p-4">
               <p className="mt-2 text-xs text-[#718076]">{scan.processed}/{scan.discovered} processed · {scan.queued} queued · {scan.possibleDuplicates} duplicates · {scan.failed} failed</p>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#edf1eb]"><div className="h-full rounded-full bg-[#668c6c]" style={{ width: (scan.discovered ? Math.min(100, scan.processed / scan.discovered * 100) : 0) + "%" }} /></div>
               {["PROCESSING","QUEUED"].includes(scan.status) && <button disabled={!!busy} onClick={() => void resumeScan(scan.id)} className="mt-3 rounded-lg bg-[#284b35] px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">{busy === "scan:" + scan.id ? "Processing…" : "Resume scan"}</button>}
@@ -255,7 +295,8 @@ export default function AdminAIImporter() {
                   {(!scan.items || scan.items.length === 0) && <p className="text-xs text-[#829087]">No listing URLs recorded for this scan.</p>}
                 </div>
               </div>
-            </div>)}
+              </div>
+            </details>)}
             {scans.length === 0 && <p className="rounded-xl border border-dashed border-[#dfe6dd] bg-white p-5 text-sm text-[#829087]">No scans have been started yet.</p>}
           </div>
         </section>
@@ -263,7 +304,11 @@ export default function AdminAIImporter() {
         <section className="mt-7">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-2"><div><h2 className="text-xl font-semibold">Review queue</h2><p className="mt-1 text-xs text-[#7b887e]">Only approved listings can become public Nyumba-Finder properties.</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#526456]">{listings.length} awaiting review</span><button type="button" onClick={() => downloadAdminCsv("nyumbafinder-import-review-queue.csv", ["Title", "Price", "Location", "Property type", "Bedrooms", "Bathrooms", "Source", "Source URL", "Status", "Description"], listings.map(item => [item.title, item.price, item.location, item.propertyType, item.bedrooms, item.bathrooms, item.source.name, item.sourceUrl, item.status, item.description]))} disabled={!listings.length} className="rounded-lg border border-[#dce4da] bg-white px-3 py-2 text-xs font-semibold text-[#365f40] disabled:opacity-40">Export CSV</button></div></div>
           {loading ? <p className="rounded-xl border border-[#e1e7df] bg-white p-8 text-center text-sm text-[#7b887e]">Loading imported listings…</p> : listings.length === 0 ? <p className="rounded-xl border border-dashed border-[#dfe6dd] bg-white p-8 text-center text-sm text-[#829087]">No imported properties need review yet.</p> :
-            <div className="overflow-x-auto rounded-xl border border-[#e1e7df] bg-white"><div className="min-w-[960px] divide-y divide-[#edf0eb]">{listings.map(item => <details key={item.id} className="group"><summary className="grid cursor-pointer list-none grid-cols-[minmax(135px,.8fr)_minmax(230px,1.6fr)_minmax(170px,1fr)_minmax(115px,.6fr)_minmax(110px,.6fr)_auto] items-center gap-4 px-4 py-3 text-sm hover:bg-[#f8faf7] [&::-webkit-details-marker]:hidden"><span className="truncate text-xs font-semibold uppercase tracking-wide text-[#66836b]">{item.source.name}</span><span className="truncate font-semibold text-[#263b2c]">{item.title}</span><span className="truncate text-xs text-[#78857b]">{item.location || "Location not detected"} · {item.propertyType || "Type missing"}</span><span className="font-semibold text-[#365f40]">{money(item.price)}</span><span className={"w-fit rounded-full px-2 py-1 text-[10px] font-semibold " + (item.status === "POSSIBLE_DUPLICATE" ? "bg-amber-50 text-amber-800" : "bg-[#eef5ec] text-[#4b714e]")}>{item.status === "POSSIBLE_DUPLICATE" ? "Possible duplicate" : "Needs review"}</span><span className="flex items-center gap-2 text-xs font-semibold text-[#477653]">Review <span className="transition-transform group-open:rotate-180">⌄</span></span></summary><article className="border-t border-[#edf0eb] bg-[#fbfcfa] px-4 py-4">
+            <div className="overflow-x-auto rounded-xl border border-[#e1e7df] bg-white"><div className="min-w-[960px] divide-y divide-[#edf0eb]">{listings.map(item => <details key={item.id} className="group">
+              <summary className="grid cursor-pointer list-none grid-cols-[minmax(135px,.8fr)_minmax(230px,1.6fr)_minmax(170px,1fr)_minmax(115px,.6fr)_minmax(110px,.6fr)_auto] items-center gap-4 px-4 py-3 text-sm hover:bg-[#f8faf7] [&::-webkit-details-marker]:hidden">
+                <span className="truncate text-xs font-semibold uppercase tracking-wide text-[#66836b]">{item.source.name}</span><span className="truncate font-semibold text-[#263b2c]">{item.title}</span><span className="truncate text-xs text-[#78857b]">{item.location || "Location not detected"} · {item.propertyType || "Type missing"}</span><span className="font-semibold text-[#365f40]">{money(item.price)}</span><span className={"w-fit rounded-full px-2 py-1 text-[10px] font-semibold " + (item.status === "POSSIBLE_DUPLICATE" ? "bg-amber-50 text-amber-800" : "bg-[#eef5ec] text-[#4b714e]")}>{item.status === "POSSIBLE_DUPLICATE" ? "Possible duplicate" : "Needs review"}</span><span className="flex items-center gap-2 text-xs font-semibold text-[#477653]">Review <span className="transition-transform group-open:rotate-180">⌄</span></span>
+              </summary>
+              <article className="border-t border-[#edf0eb] bg-[#fbfcfa] px-4 py-4">
               <div className="p-4">
                 <div className="flex items-center justify-between gap-2"><span className="text-[11px] font-semibold uppercase tracking-wide text-[#66836b]">{item.source.name}</span><span className={"rounded-full px-2 py-1 text-[10px] font-semibold " + (item.status === "POSSIBLE_DUPLICATE" ? "bg-amber-50 text-amber-800" : "bg-[#eef5ec] text-[#4b714e]")}>{item.status === "POSSIBLE_DUPLICATE" ? "Possible duplicate" : "Needs review"}</span></div>
                 <h3 className="mt-2 text-base font-semibold leading-6">{item.title}</h3>
@@ -272,6 +317,12 @@ export default function AdminAIImporter() {
                 <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#68766c]">{item.description || "No description extracted."}</p>
                 <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-[#718076]">{item.bedrooms != null && <span>{item.bedrooms} bedrooms</span>}{item.bathrooms != null && <span>{item.bathrooms} bathrooms</span>}</div>
                 <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-[#477653] underline underline-offset-2">Open original listing ↗</a>
+                {item.status === "POSSIBLE_DUPLICATE" && (() => {
+                  const quick = item.rawData?.quickImport as any;
+                  const candidates = quick?.duplicateReview?.candidates;
+                  if (!Array.isArray(candidates) || !candidates.length) return <p className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Possible duplicate. Compare the source and property details before deciding.</p>;
+                  return <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"><p className="font-semibold">Possible matches recorded during import</p><div className="mt-2 space-y-2">{candidates.map((candidate: any) => <div key={candidate.kind + candidate.id} className="rounded bg-white/80 p-2"><p className="font-semibold">{candidate.title} · {candidate.classification?.replaceAll("_", " ")} · {candidate.similarity}%</p><p className="mt-1">{candidate.kind === "PUBLISHED_PROPERTY" ? "Published listing" : "Pending/imported listing"}{candidate.sourceName ? " · " + candidate.sourceName : ""}{candidate.location ? " · " + candidate.location : ""}{candidate.price != null ? " · KES " + Number(candidate.price).toLocaleString() : ""}</p><p className="mt-1">{Array.isArray(candidate.reasons) ? candidate.reasons.join(" · ") : ""}</p>{candidate.sourceUrl && <a href={candidate.sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block underline">Open candidate source ↗</a>}</div>)}</div><button disabled={!!busy} onClick={() => void markDistinct(item.id)} className="mt-3 rounded-lg border border-amber-700 px-3 py-2 font-semibold text-amber-950 disabled:opacity-50">{busy === item.id ? "Saving…" : "Mark as distinct after review"}</button></div>;
+                })()}
                 {(() => {
                   const reviewData = quickImportReview(item.rawData);
                   if (!reviewData) return null;
@@ -293,24 +344,37 @@ export default function AdminAIImporter() {
                   <label className="block text-[11px] font-semibold text-[#59675d]">Nyumba-Finder title<input value={editTitle} onChange={e => setEditTitle(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
                   <label className="block text-[11px] font-semibold text-[#59675d]">Description<textarea rows={4} value={editDescription} onChange={e => setEditDescription(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
                   <div className="grid grid-cols-2 gap-2">
-                    <label className="block text-[11px] font-semibold text-[#59675d]">Price (KES)<input type="number" min="1" value={editPrice} onChange={e => setEditPrice(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
-                    <label className="block text-[11px] font-semibold text-[#59675d]">Property type<input value={editPropertyType} onChange={e => setEditPropertyType(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
+                    <label className="block text-[11px] font-semibold text-[#59675d]">Price<input type="number" min="1" value={editPrice} onChange={e => setEditPrice(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
+                    <label className="block text-[11px] font-semibold text-[#59675d]">Source currency<input value={editCurrency} readOnly className="mt-1 w-full rounded border border-[#dce4da] bg-[#f2f4f1] px-2 py-2 text-xs font-normal" /></label>
                   </div>
                   <label className="block text-[11px] font-semibold text-[#59675d]">Location<input value={editLocation} onChange={e => setEditLocation(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="block text-[11px] font-semibold text-[#59675d]">Category<select value={editCategory} onChange={e => setEditCategory(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal"><option value="RESIDENTIAL">Residential</option><option value="COMMERCIAL">Commercial</option><option value="LAND">Land</option></select></label>
+                    <label className="block text-[11px] font-semibold text-[#59675d]">Property type<input value={editPropertyType} onChange={e => setEditPropertyType(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
+                    <label className="block text-[11px] font-semibold text-[#59675d]">Listing type<select value={editListingType} onChange={e => { setEditListingType(e.target.value); if (e.target.value === "FOR_SALE") setEditPricePeriod("ONE_TIME"); else if (editPricePeriod === "ONE_TIME") setEditPricePeriod("MONTH"); }} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal"><option value="FOR_SALE">For sale</option><option value="FOR_RENT">For rent</option></select></label>
+                    <label className="block text-[11px] font-semibold text-[#59675d]">Price period<select value={editPricePeriod} onChange={e => setEditPricePeriod(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal"><option value="ONE_TIME">One time</option><option value="MONTH">Per month</option><option value="WEEK">Per week</option><option value="DAY">Per day</option></select></label>
+                    <label className="block text-[11px] font-semibold text-[#59675d]">Bedrooms<input type="number" min="0" value={editBedrooms} onChange={e => setEditBedrooms(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
+                    <label className="block text-[11px] font-semibold text-[#59675d]">Bathrooms<input type="number" min="0" value={editBathrooms} onChange={e => setEditBathrooms(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
+                    <label className="block text-[11px] font-semibold text-[#59675d]">Area (m²)<input type="number" min="0" step="any" value={editArea} onChange={e => setEditArea(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
+                  </div>
+                  <fieldset className="rounded border border-[#dce4da] p-2"><legend className="px-1 text-[11px] font-semibold">Amenities</legend>
+                    <div className="grid grid-cols-2 gap-2">{Array.from(new Set([...PROPERTY_AMENITIES, ...editAmenities])).map(amenity => <label key={amenity} className="flex items-center gap-2 text-[11px] font-normal"><input type="checkbox" checked={editAmenities.includes(amenity)} onChange={event => setEditAmenities(current => event.target.checked ? [...current, amenity] : current.filter(value => value !== amenity))} />{amenity}</label>)}</div>
+                    <div className="mt-2 flex gap-2"><input value={newAmenity} onChange={e => setNewAmenity(e.target.value)} maxLength={60} placeholder="Add another amenity" className="min-w-0 flex-1 rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /><button type="button" onClick={() => { const value = newAmenity.trim(); if (value && !editAmenities.some(item => item.toLowerCase() === value.toLowerCase())) setEditAmenities(current => [...current, value]); setNewAmenity(""); }} className="rounded border px-3 text-xs">Add</button></div>
+                  </fieldset>
                   <div className="flex gap-2"><button disabled={!!busy} onClick={() => void saveListingEdits(item.id)} className="flex-1 rounded-lg bg-[#284b35] px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">{busy === "edit:" + item.id ? "Saving…" : "Save corrections"}</button><button disabled={!!busy} onClick={() => setEditingListingId("")} className="rounded-lg border border-[#dce4da] px-3 py-2 text-xs font-semibold">Cancel</button></div>
                 </div> : <button disabled={!!busy} onClick={() => beginListingEdit(item)} className="mt-3 rounded-lg border border-[#dce4da] px-3 py-2 text-xs font-semibold text-[#365f40] disabled:opacity-40">Edit listing details</button>}
                 <ReviewCompletionPanel listing={item} onSaved={() => { void load(); setNotice("Progress saved. Publishing remains optional."); }} onPublish={() => {
                   if (window.confirm("Publish this listing with the details currently saved? You can add photos and continue editing it from the property page afterward.")) void review(item.id, "approve");
                 }} />
-                {item.status === "POSSIBLE_DUPLICATE" && <p className="mt-2 text-xs text-amber-800">Compare this with existing listings before deciding. Automatic approval is disabled for possible duplicates.</p>}
+                {item.status === "POSSIBLE_DUPLICATE" && <p className="mt-2 text-xs text-amber-800">Approval remains blocked until an administrator reviews and resolves the duplicate flag.</p>}
                 <div className="mt-4 flex gap-2 border-t border-[#edf0eb] pt-3">
                   <button disabled={!!busy} onClick={() => void review(item.id, "reject")} className="rounded-lg border border-[#e4d8d4] px-3 py-2.5 text-xs font-semibold text-[#986254] disabled:opacity-40">Reject</button>
                 </div>
               </div>
-            </article></details>)}</div></div>}
+              </article>
+            </details>)}</div></div>}
         </section>
       </div>
     </main>
   );
 }
-

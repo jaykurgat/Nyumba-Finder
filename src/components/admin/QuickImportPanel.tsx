@@ -18,6 +18,9 @@ type Result = {
   confidence: Record<string, number>;
   sourceUrl: string;
   acquisitionMethod?: string;
+  requiresDuplicateReview?: boolean;
+  candidates?: Array<{ id: string; kind: string; title: string; sourceUrl?: string | null; location?: string | null; price?: number | null; status?: string | null; similarity: number; classification: string; reasons: string[] }>;
+  draft?: unknown;
 };
 
 export default function QuickImportPanel({ onImported }: { onImported: () => void }) {
@@ -40,12 +43,25 @@ export default function QuickImportPanel({ onImported }: { onImported: () => voi
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not import this property.");
       setResult(data as Result);
-      onImported();
+      if (data.listingId) onImported();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not import this property.");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function proceedWithFlaggedRecord() {
+    if (!result?.draft) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/admin/ai-importer/quick-import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "confirm-duplicate-review", draft: result.draft }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not save the flagged review record.");
+      setResult(data as Result);
+      onImported();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not save the flagged review record."); }
+    finally { setBusy(false); }
   }
 
   return (
@@ -84,6 +100,15 @@ export default function QuickImportPanel({ onImported }: { onImported: () => voi
           <p className="text-sm font-semibold text-[#365f40]">{result.message}</p>
           <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#526456]">{result.status.replaceAll("_", " ")}</span>
         </div>
+        {result.requiresDuplicateReview && <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+          <p className="font-semibold">Inspect these matches before creating a review record</p>
+          <div className="mt-2 space-y-2">{(result.candidates || []).map(candidate => <div key={candidate.kind + candidate.id} className="rounded-md bg-white/80 p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2"><strong>{candidate.title}</strong><span>{candidate.classification.replaceAll("_", " ")} · {candidate.similarity}% similarity</span></div>
+            <p className="mt-1 text-[#675634]">{candidate.kind === "PUBLISHED_PROPERTY" ? "Published Nyumba-Finder listing" : "Pending/imported listing"}{candidate.sourceUrl ? " · " + candidate.sourceUrl : ""}{candidate.location ? " · " + candidate.location : ""}</p>
+            <p className="mt-1">{candidate.reasons.join(" · ")}</p>
+          </div>)}</div>
+          <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => void proceedWithFlaggedRecord()} className="rounded-lg bg-amber-900 px-3 py-2 font-semibold text-white disabled:opacity-50">{busy ? "Saving…" : "Create flagged private review record"}</button><button type="button" onClick={() => setResult(null)} className="rounded-lg border border-amber-400 px-3 py-2 font-semibold">Cancel</button></div>
+        </div>}
         <h3 className="mt-3 text-base font-semibold">{result.title}</h3>
         <p className="mt-1 text-xs leading-5 text-[#68766c]">{result.description}</p>
         <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
@@ -94,7 +119,7 @@ export default function QuickImportPanel({ onImported }: { onImported: () => voi
         </div>
         {result.missingFields?.length > 0 && <p className="mt-3 text-xs leading-5 text-amber-800"><strong>Missing information:</strong> {result.missingFields.join(", ")}</p>}
         <a href={result.sourceUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block break-all text-xs font-semibold text-[#477653] underline underline-offset-2">Open original property page ↗</a>
-        <p className="mt-2 text-[11px] text-[#829087]">Retrieved by {result.acquisitionMethod === "PLAYWRIGHT_BROWSERLESS" ? "managed Playwright" : result.acquisitionMethod === "SERVER_FETCH" ? "direct page retrieval" : "pasted page content"}. The listing has been saved privately. Refresh the review queue below to inspect it before approval.</p>
+        <p className="mt-2 text-[11px] text-[#829087]">{result.requiresDuplicateReview ? "No review record has been created yet." : "Saved privately. Refresh the review queue below to inspect it before approval."}</p>
       </div>}
     </section>
   );

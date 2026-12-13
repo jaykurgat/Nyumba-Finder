@@ -6,7 +6,7 @@
     "dev": "next dev --turbopack -p 9002",
     "genkit:dev": "genkit start -- tsx src/ai/dev.ts",
     "genkit:watch": "genkit start -- tsx --watch src/ai/dev.ts",
-    "build": "prisma generate && prisma db push && node prisma/seed.cjs && next build",
+    "build": "prisma generate && prisma db push && node prisma/seed.cjs && node scripts/backfill-image-duplicate-hashes.cjs && next build",
     "start": "next start",
     "test:imports": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/imports/importer.test.mjs",
     "lint": "next lint",
@@ -17,7 +17,8 @@
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "db:seed": "node prisma/seed.cjs",
-    "migrate:property-images": "node scripts/migrate-property-images-to-blob.cjs"
+    "migrate:property-images": "node scripts/migrate-property-images-to-blob.cjs",
+    "backfill:image-duplicate-hashes": "node scripts/backfill-image-duplicate-hashes.cjs"
   },
   "dependencies": {
     "@genkit-ai/googleai": "^1.0.4",
@@ -57,6 +58,7 @@
     "react-day-picker": "^8.10.1",
     "react-dom": "^18.3.1",
     "react-hook-form": "^7.54.2",
+    "sharp": "^0.35.5",
     "recharts": "^2.15.1",
     "tailwind-merge": "^3.0.1",
     "tailwindcss-animate": "^1.0.7",
