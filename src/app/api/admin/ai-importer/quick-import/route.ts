@@ -8,6 +8,7 @@ import { acquireListingPage, type ListingAcquisitionMethod } from '@/lib/imports
 import { normalizeExtractionEvidence } from '@/lib/imports/evidence';
 import { extractRuleBasedProperty } from '@/lib/imports/rule-based-extraction';
 import { compareDuplicateListings, type DuplicateCandidate } from '@/lib/imports/duplicates';
+import { resolveImportedLocation } from '@/lib/imports/location-resolution';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -111,7 +112,7 @@ export async function POST(request: NextRequest) {
       draft.listing.rawData = { ...draft.listing.rawData, quickImport: { ...quick, duplicateReview: { checkedAt: new Date().toISOString(), candidates: draft.candidates, explicitlyProceeded: true, distinctConfirmed: false } } };
       const result = await importListing(draft.sourceId, draft.listing, false);
       const saved = await prisma.externalListing.findUnique({ where: { sourceId_externalId: { sourceId: draft.sourceId, externalId: draft.listing.externalId } }, select: { id: true, status: true } });
-      return NextResponse.json({ message: 'Saved as a private possible-duplicate review record.', listingId: saved?.id, status: saved?.status ?? result.status, duplicate: true, candidates: draft.candidates, title: draft.listing.title, description: draft.listing.description, category: quick.propertyCategory, propertyType: draft.listing.propertyType, location: draft.listing.location, price: draft.listing.price ?? null, currency: quick.currency, missingFields: quick.missingFields ?? [], confidence: quick.confidence ?? {}, sourceUrl: draft.listing.sourceUrl ?? '', acquisitionMethod: quick.acquisitionMethod });
+      return NextResponse.json({ message: 'Saved as a private possible-duplicate review record.', listingId: saved?.id, status: saved?.status ?? result.status, duplicate: true, candidates: draft.candidates, title: draft.listing.title, description: draft.listing.description, category: quick.propertyCategory, propertyType: draft.listing.propertyType, location: draft.listing.location, amenities: draft.listing.amenities ?? [], price: draft.listing.price ?? null, currency: quick.currency, missingFields: quick.missingFields ?? [], confidence: quick.confidence ?? {}, sourceUrl: draft.listing.sourceUrl ?? '', acquisitionMethod: quick.acquisitionMethod });
     }
     const sourceUrl = typeof body.url === 'string' ? body.url.trim() : '';
     const suppliedContent = typeof body.content === 'string' ? body.content : '';
@@ -141,6 +142,10 @@ export async function POST(request: NextRequest) {
     const priorSource = await prisma.importSource.findUnique({ where: { name: sourceName }, select: { mappingTemplate: true } });
     const aiResult = await analyseWithAi(pageContent, finalUrl, priorSource?.mappingTemplate ?? undefined);
     const extracted = aiResult.extracted;
+    const resolvedLocation = await resolveImportedLocation(pageContent, extracted.location);
+    extracted.location = resolvedLocation.location;
+    extracted.latitude ??= resolvedLocation.latitude;
+    extracted.longitude ??= resolvedLocation.longitude;
     const mappingTemplate = {
       version: 1,
       propertyCategory: extracted.propertyCategory,
@@ -192,6 +197,9 @@ export async function POST(request: NextRequest) {
           imageReusePermission: false,
           administratorVerified: false,
           acquisitionMethod,
+          locationNodeId: resolvedLocation.id,
+          locationCountyId: resolvedLocation.countyId,
+          locationAccuracy: resolvedLocation.accuracy,
         },
       },
     };
@@ -220,7 +228,7 @@ export async function POST(request: NextRequest) {
     }
     matches.sort((a, b) => (a.classification === 'EXACT_DUPLICATE' ? -1 : 0) - (b.classification === 'EXACT_DUPLICATE' ? -1 : 0) || b.similarity - a.similarity);
     if (matches.length) {
-      return NextResponse.json({ message: 'Potential matches found. Review them before creating a private record.', status: 'MATCHES_FOUND', requiresDuplicateReview: true, duplicate: true, candidates: matches.slice(0, 10), title: listing.title, description: listing.description, category: extracted.propertyCategory, propertyType: listing.propertyType, location: listing.location, price: listing.price ?? null, currency: extracted.currency, missingFields: extracted.missingFields || [], confidence: extracted.confidence || {}, sourceUrl: finalUrl, acquisitionMethod, draft: { sourceId: source.id, listing, candidates: matches.slice(0, 10) } });
+      return NextResponse.json({ message: 'Potential matches found. Review them before creating a private record.', status: 'MATCHES_FOUND', requiresDuplicateReview: true, duplicate: true, candidates: matches.slice(0, 10), title: listing.title, description: listing.description, category: extracted.propertyCategory, propertyType: listing.propertyType, location: listing.location, amenities: listing.amenities, price: listing.price ?? null, currency: extracted.currency, missingFields: extracted.missingFields || [], confidence: extracted.confidence || {}, sourceUrl: finalUrl, acquisitionMethod, draft: { sourceId: source.id, listing, candidates: matches.slice(0, 10) } });
     }
     const result = await importListing(source.id, listing, false);
     const saved = await prisma.externalListing.findUnique({ where: { sourceId_externalId: { sourceId: source.id, externalId: listing.externalId } }, select: { id: true, status: true } });
@@ -235,6 +243,7 @@ export async function POST(request: NextRequest) {
       category: extracted.propertyCategory,
       propertyType: extracted.propertyType,
       location: listing.location,
+      amenities: listing.amenities,
       price: listing.price ?? null,
       currency: extracted.currency,
       missingFields: extracted.missingFields || [],
