@@ -47,7 +47,7 @@ const isUploadedVideoUrl = (value: string) => {
 
 const formSchema = z.object({
   title: z.string().min(5, "Title must be at least 5 characters.").max(100, "Title cannot exceed 100 characters."),
-  description: z.string().min(20, "Description must be at least 20 characters.").max(1000, "Description cannot exceed 1000 characters."),
+  description: z.string().min(20, "Description must be at least 20 characters."),
   countyId: z.string().min(1, "Please select a county."),
   location: z.string().min(2, "Please specify a location."),
   locationNodeId: z.string().min(1, "Please select a town, city or estate."),
