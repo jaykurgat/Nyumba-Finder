@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import QuickImportPanel from "./QuickImportPanel";
-import ImportDiagnosticPanel from "./ImportDiagnosticPanel";
 import ReviewCompletionPanel from "./ReviewCompletionPanel";
 import { downloadAdminCsv } from "@/lib/admin-csv";
 import { useEffect, useState } from "react";
@@ -22,6 +21,7 @@ type Listing = {
   reviewImages: { id: string; kind: "PROPERTY" | "LOGO" | "BANNER" | "UNRELATED"; reusePermitted: boolean; position: number; mimeType: string; sourceUrl: string | null }[];
   rawData: Record<string, unknown> | null;
 };
+type LocationOption = { id: string; name: string; label: string; countyId: string; countyName: string; parentName: string | null; latitude: number | null; longitude: number | null };
 
 const money = (value: number | null) => value == null ? "Price not detected" : "KES " + value.toLocaleString("en-KE");
 
@@ -63,6 +63,8 @@ export default function AdminAIImporter() {
   const [editDescription, setEditDescription] = useState("");
   const [editPrice, setEditPrice] = useState("");
   const [editLocation, setEditLocation] = useState("");
+  const [editLocationNodeId, setEditLocationNodeId] = useState("");
+  const [locationOptions, setLocationOptions] = useState<LocationOption[]>([]);
   const [editPropertyType, setEditPropertyType] = useState("");
   const [editCategory, setEditCategory] = useState("RESIDENTIAL");
   const [editListingType, setEditListingType] = useState("FOR_SALE");
@@ -85,6 +87,18 @@ export default function AdminAIImporter() {
     finally { setLoading(false); }
   }
   useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    if (!editingListingId || editLocation.trim().length < 2) { setLocationOptions([]); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch("/api/locations?q=" + encodeURIComponent(editLocation) + "&level=SEARCHABLE", { cache: "no-store" });
+        const data = await response.json();
+        if (!cancelled) setLocationOptions(Array.isArray(data.locations) ? data.locations : []);
+      } catch { if (!cancelled) setLocationOptions([]); }
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [editingListingId, editLocation]);
 
   async function saveSource(event: React.FormEvent) {
     event.preventDefault(); setBusy("save"); setError(""); setNotice("");
@@ -191,7 +205,7 @@ export default function AdminAIImporter() {
     try {
       const response = await fetch("/api/admin/ai-importer", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         id, action: "edit-listing", title: editTitle, description: editDescription,
-        price: editPrice === "" ? null : Number(editPrice), location: editLocation, propertyType: editPropertyType,
+        price: editPrice === "" ? null : Number(editPrice), location: editLocation, locationNodeId: editLocationNodeId, propertyType: editPropertyType,
         propertyCategory: editCategory, listingType: editListingType, pricePeriod: editPricePeriod,
         currency: editCurrency,
         bedrooms: editBedrooms === "" ? null : Number(editBedrooms), bathrooms: editBathrooms === "" ? null : Number(editBathrooms),
@@ -209,6 +223,7 @@ export default function AdminAIImporter() {
     setEditPrice(item.price == null ? "" : String(item.price)); setEditLocation(item.location || "");
     setEditPropertyType(item.propertyType || "");
     const quick = item.rawData?.quickImport as Record<string, unknown> | undefined;
+    setEditLocationNodeId(typeof quick?.locationNodeId === "string" ? quick.locationNodeId : "");
     setEditCategory(typeof quick?.propertyCategory === "string" ? quick.propertyCategory : "RESIDENTIAL");
     setEditListingType(typeof quick?.listingType === "string" ? quick.listingType : "FOR_SALE");
     setEditPricePeriod(typeof quick?.pricePeriod === "string" ? quick.pricePeriod : "ONE_TIME");
@@ -237,8 +252,23 @@ export default function AdminAIImporter() {
         </div>
         {error && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         {notice && <p role="status" className="mb-4 rounded-lg border border-[#cbdcc9] bg-[#f0f6ee] px-4 py-3 text-sm text-[#426c49]">{notice}</p>}
-        <ImportDiagnosticPanel />
-        <QuickImportPanel onImported={() => { void load(); setNotice("Quick import saved to the review queue. Continue with property images and listing checks before choosing whether to publish."); }} />
+        <QuickImportPanel onImported={async (listingId) => {
+          await load();
+          setNotice("Private review record saved. Complete the listing details, location, amenities and review steps below.");
+          if (listingId) {
+            const response = await fetch("/api/admin/ai-importer", { cache: "no-store" });
+            const data = await response.json();
+            const item = (data.listings as Listing[] | undefined)?.find(listing => listing.id === listingId);
+            if (item) {
+              beginListingEdit(item);
+              window.setTimeout(() => {
+                const row = document.getElementById("imported-listing-" + listingId);
+                if (row instanceof HTMLDetailsElement) row.open = true;
+                row?.scrollIntoView({ behavior: "smooth", block: "center" });
+              }, 100);
+            }
+          }
+        }} />
 
         <section className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(320px,.9fr)]">
           <div className="rounded-2xl border border-[#e1e7df] bg-white p-5 shadow-[0_2px_8px_rgba(31,48,35,.035)]">
@@ -304,7 +334,7 @@ export default function AdminAIImporter() {
         <section className="mt-7">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-2"><div><h2 className="text-xl font-semibold">Review queue</h2><p className="mt-1 text-xs text-[#7b887e]">Only approved listings can become public Nyumba-Finder properties.</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#526456]">{listings.length} awaiting review</span><button type="button" onClick={() => downloadAdminCsv("nyumbafinder-import-review-queue.csv", ["Title", "Price", "Location", "Property type", "Bedrooms", "Bathrooms", "Source", "Source URL", "Status", "Description"], listings.map(item => [item.title, item.price, item.location, item.propertyType, item.bedrooms, item.bathrooms, item.source.name, item.sourceUrl, item.status, item.description]))} disabled={!listings.length} className="rounded-lg border border-[#dce4da] bg-white px-3 py-2 text-xs font-semibold text-[#365f40] disabled:opacity-40">Export CSV</button></div></div>
           {loading ? <p className="rounded-xl border border-[#e1e7df] bg-white p-8 text-center text-sm text-[#7b887e]">Loading imported listings…</p> : listings.length === 0 ? <p className="rounded-xl border border-dashed border-[#dfe6dd] bg-white p-8 text-center text-sm text-[#829087]">No imported properties need review yet.</p> :
-            <div className="overflow-x-auto rounded-xl border border-[#e1e7df] bg-white"><div className="min-w-[960px] divide-y divide-[#edf0eb]">{listings.map(item => <details key={item.id} className="group">
+            <div className="overflow-x-auto rounded-xl border border-[#e1e7df] bg-white"><div className="min-w-[960px] divide-y divide-[#edf0eb]">{listings.map(item => <details id={"imported-listing-" + item.id} key={item.id} className="group">
               <summary className="grid cursor-pointer list-none grid-cols-[minmax(135px,.8fr)_minmax(230px,1.6fr)_minmax(170px,1fr)_minmax(115px,.6fr)_minmax(110px,.6fr)_auto] items-center gap-4 px-4 py-3 text-sm hover:bg-[#f8faf7] [&::-webkit-details-marker]:hidden">
                 <span className="truncate text-xs font-semibold uppercase tracking-wide text-[#66836b]">{item.source.name}</span><span className="truncate font-semibold text-[#263b2c]">{item.title}</span><span className="truncate text-xs text-[#78857b]">{item.location || "Location not detected"} · {item.propertyType || "Type missing"}</span><span className="font-semibold text-[#365f40]">{money(item.price)}</span><span className={"w-fit rounded-full px-2 py-1 text-[10px] font-semibold " + (item.status === "POSSIBLE_DUPLICATE" ? "bg-amber-50 text-amber-800" : "bg-[#eef5ec] text-[#4b714e]")}>{item.status === "POSSIBLE_DUPLICATE" ? "Possible duplicate" : "Needs review"}</span><span className="flex items-center gap-2 text-xs font-semibold text-[#477653]">Review <span className="transition-transform group-open:rotate-180">⌄</span></span>
               </summary>
@@ -347,7 +377,9 @@ export default function AdminAIImporter() {
                     <label className="block text-[11px] font-semibold text-[#59675d]">Price<input type="number" min="1" value={editPrice} onChange={e => setEditPrice(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
                     <label className="block text-[11px] font-semibold text-[#59675d]">Source currency<input value={editCurrency} readOnly className="mt-1 w-full rounded border border-[#dce4da] bg-[#f2f4f1] px-2 py-2 text-xs font-normal" /></label>
                   </div>
-                  <label className="block text-[11px] font-semibold text-[#59675d]">Location<input value={editLocation} onChange={e => setEditLocation(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
+                  <div className="block text-[11px] font-semibold text-[#59675d]">Location <span className="font-normal text-[#829087]">Choose a mapped place; imported locations default to Nairobi when the source is unclear.</span><input value={editLocation} onChange={e => { setEditLocation(e.target.value); setEditLocationNodeId(""); }} placeholder="Search estate, area, town or Nairobi" className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" />
+                    {locationOptions.length > 0 && <div className="mt-1 max-h-40 overflow-y-auto rounded border border-[#dce4da] bg-white">{locationOptions.map(option => <button type="button" key={option.id} onClick={() => { setEditLocation(option.parentName ? `${option.name}, ${option.parentName}` : option.name); setEditLocationNodeId(option.id); setLocationOptions([]); }} className="block w-full px-2 py-2 text-left text-xs font-normal hover:bg-[#f0f6ee]">{option.label}</button>)}</div>}
+                    <p className="mt-1 font-normal text-[#829087]">{editLocationNodeId ? "Mapped to Nyumba-Finder location data." : "Select one of the suggested locations before saving."}</p></div>
                   <div className="grid grid-cols-2 gap-2">
                     <label className="block text-[11px] font-semibold text-[#59675d]">Category<select value={editCategory} onChange={e => setEditCategory(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal"><option value="RESIDENTIAL">Residential</option><option value="COMMERCIAL">Commercial</option><option value="LAND">Land</option></select></label>
                     <label className="block text-[11px] font-semibold text-[#59675d]">Property type<input value={editPropertyType} onChange={e => setEditPropertyType(e.target.value)} className="mt-1 w-full rounded border border-[#dce4da] bg-white px-2 py-2 text-xs font-normal" /></label>
