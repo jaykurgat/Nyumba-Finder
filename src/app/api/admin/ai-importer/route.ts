@@ -156,6 +156,7 @@ export async function PATCH(request: NextRequest) {
       const title = clean(body.title);
       const description = clean(body.description);
       const location = clean(body.location);
+      const locationNodeId = clean(body.locationNodeId);
       const propertyType = clean(body.propertyType);
       const price = body.price == null || body.price === '' ? null : Number(body.price);
       const propertyCategory = ['RESIDENTIAL', 'COMMERCIAL', 'LAND'].includes(body.propertyCategory) ? body.propertyCategory : null;
@@ -167,6 +168,10 @@ export async function PATCH(request: NextRequest) {
       const sizeSqm = body.sizeSqm == null || body.sizeSqm === '' ? null : Number(body.sizeSqm);
       const amenities: string[] = Array.isArray(body.amenities) ? Array.from(new Set<string>(body.amenities.filter((value: unknown): value is string => typeof value === 'string').map((value: string) => value.trim()).filter(Boolean))).slice(0, 60) : [];
       if (!title || !propertyType) return NextResponse.json({ message: 'A title and property type are required.' }, { status: 400 });
+      if (!locationNodeId) return NextResponse.json({ message: 'Choose a mapped Nyumba-Finder location. Use Nairobi for the general location when the source is not specific.' }, { status: 400 });
+      const mappedLocation = await prisma.locationNode.findFirst({ where: { id: locationNodeId, searchable: true }, select: { id: true, name: true, countyId: true, latitude: true, longitude: true, parent: { select: { name: true } }, county: { select: { name: true } } } });
+      if (!mappedLocation) return NextResponse.json({ message: 'Choose a location from the Nyumba-Finder suggestions.' }, { status: 400 });
+      const mappedLabel = mappedLocation.parent?.name && mappedLocation.parent.name !== mappedLocation.name ? `${mappedLocation.name}, ${mappedLocation.parent.name}` : mappedLocation.name;
       if (price !== null && (!Number.isFinite(price) || price <= 0)) return NextResponse.json({ message: 'Enter a valid positive price or leave it blank.' }, { status: 400 });
       if (price !== null && currency && !/^(KES|KSh)$/i.test(currency)) return NextResponse.json({ message: 'Only KES prices can be published through the existing property form. Keep the price blank until it is verified in KES.' }, { status: 400 });
       if (!propertyCategory || !listingType || !pricePeriod) return NextResponse.json({ message: 'Choose a supported category, listing type and price period.' }, { status: 400 });
@@ -177,8 +182,8 @@ export async function PATCH(request: NextRequest) {
       const quick = rawData.quickImport && typeof rawData.quickImport === 'object' && !Array.isArray(rawData.quickImport) ? rawData.quickImport as Record<string, unknown> : {};
       await prisma.externalListing.update({
         where: { id },
-        data: { title, description, location, propertyType, price, bedrooms, bathrooms, sizeSqm, amenities,
-          rawData: { ...rawData, quickImport: { ...quick, propertyCategory, listingType, pricePeriod, currency: currency || 'KES' }, adminCorrections: { updatedAt: new Date().toISOString() } } as any },
+        data: { title, description, location: mappedLabel, latitude: mappedLocation.latitude, longitude: mappedLocation.longitude, propertyType, price, bedrooms, bathrooms, sizeSqm, amenities,
+          rawData: { ...rawData, quickImport: { ...quick, propertyCategory, listingType, pricePeriod, currency: currency || 'KES', locationNodeId: mappedLocation.id, locationCountyId: mappedLocation.countyId, locationAccuracy: 'ADMIN_SELECTED_LOCATION' }, adminCorrections: { updatedAt: new Date().toISOString() } } as any },
       });
       return NextResponse.json({ message: 'Listing corrections saved.' });
     }
@@ -257,14 +262,15 @@ export async function PATCH(request: NextRequest) {
     if (review.duplicateReview?.distinctConfirmed !== true && candidates.some(candidate => isLikelyDuplicateProperty(candidate, external))) return NextResponse.json({ message: 'A matching property exists. Resolve the possible duplicate before approval.' }, { status: 409 });
 
     const locationText = external.location.trim();
-    const locationNode = await prisma.locationNode.findFirst({
+    const quickMapping = (external.rawData as any)?.quickImport ?? {};
+    const locationNodeId = typeof quickMapping.locationNodeId === 'string' ? quickMapping.locationNodeId : null;
+    const locationNode = (locationNodeId ? await prisma.locationNode.findFirst({ where: { id: locationNodeId, searchable: true }, orderBy: { searchPriority: 'desc' } }) : null) ?? await prisma.locationNode.findFirst({
       where: { searchable: true, OR: [
         { name: { contains: locationText, mode: 'insensitive' } },
         { aliases: { some: { alias: { contains: locationText, mode: 'insensitive' } } } },
       ] },
       orderBy: [{ searchPriority: 'desc' }, { level: 'asc' }],
     });
-    const quickMapping = (external.rawData as any)?.quickImport ?? {};
     const normalizedType = (external.propertyType || '').toLowerCase();
     const propertyCategory = ['RESIDENTIAL', 'COMMERCIAL', 'LAND'].includes(quickMapping.propertyCategory)
       ? quickMapping.propertyCategory : 'RESIDENTIAL';
