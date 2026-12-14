@@ -12,6 +12,7 @@ type Result = {
   category: string;
   propertyType: string;
   location: string;
+  amenities?: string[];
   price: number | null;
   currency: string | null;
   missingFields: string[];
@@ -23,7 +24,7 @@ type Result = {
   draft?: unknown;
 };
 
-export default function QuickImportPanel({ onImported }: { onImported: () => void }) {
+export default function QuickImportPanel({ onImported }: { onImported: (listingId?: string) => void | Promise<void> }) {
   const [url, setUrl] = useState("");
   const [content, setContent] = useState("");
   const [authorized, setAuthorized] = useState(false);
@@ -43,7 +44,7 @@ export default function QuickImportPanel({ onImported }: { onImported: () => voi
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not import this property.");
       setResult(data as Result);
-      if (data.listingId) onImported();
+      if (data.listingId) await onImported(data.listingId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not import this property.");
     } finally {
@@ -59,7 +60,7 @@ export default function QuickImportPanel({ onImported }: { onImported: () => voi
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not save the flagged review record.");
       setResult(data as Result);
-      onImported();
+      await onImported(data.listingId);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save the flagged review record."); }
     finally { setBusy(false); }
   }
@@ -117,6 +118,7 @@ export default function QuickImportPanel({ onImported }: { onImported: () => voi
           <div className="rounded-lg bg-white p-2.5"><span className="text-[#829087]">Price</span><p className="mt-1 font-semibold">{result.price == null ? "Not detected / verify currency" : (result.currency || "KES") + " " + result.price.toLocaleString()}</p></div>
           <div className="rounded-lg bg-white p-2.5"><span className="text-[#829087]">Duplicate check</span><p className="mt-1 font-semibold">{result.duplicate ? "Possible duplicate" : "No matching duplicate found"}</p></div>
         </div>
+        {result.amenities && result.amenities.length > 0 && <p className="mt-3 text-xs text-[#59675d]"><strong>Amenities found:</strong> {result.amenities.join(", ")}</p>}
         {result.missingFields?.length > 0 && <p className="mt-3 text-xs leading-5 text-amber-800"><strong>Missing information:</strong> {result.missingFields.join(", ")}</p>}
         <a href={result.sourceUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block break-all text-xs font-semibold text-[#477653] underline underline-offset-2">Open original property page ↗</a>
         <p className="mt-2 text-[11px] text-[#829087]">{result.requiresDuplicateReview ? "No review record has been created yet." : "Saved privately. Refresh the review queue below to inspect it before approval."}</p>
