@@ -5,12 +5,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Bath, BedDouble, ChevronDown, MapPin, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { loadGoogleMaps } from "@/lib/google-maps-client";
 
 const amenities = ["Parking","Swimming Pool","Gym","Security","Balcony","Garden","Internet Ready","Servant Quarters","Lift","Water Included","Beach Access","Air Conditioning"];
 
@@ -209,28 +210,90 @@ function ListingTypeField({ form, compact = false }: { form: any; compact?: bool
 }
 
 function LocationField({ form, locations, compact = false }: { form: any; locations: string[]; compact?: boolean }) {
+  const value = String(form.watch("location") || "");
+  const [predictions, setPredictions] = useState<any[]>([]);
+  const [focused, setFocused] = useState(false);
+  const requestNumber = useRef(0);
+  const sessionToken = useRef<any>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const query = value.trim();
+    if (query.length < 3) {
+      setPredictions([]);
+      return;
+    }
+    const currentRequest = ++requestNumber.current;
+    const timer = window.setTimeout(async () => {
+      try {
+        const maps = await loadGoogleMaps();
+        if (!maps) {
+          if (!cancelled) setPredictions([]);
+          return;
+        }
+        const places = await maps.importLibrary("places");
+        if (!sessionToken.current) sessionToken.current = new places.AutocompleteSessionToken();
+        const result = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+          input: query,
+          includedRegionCodes: ["ke"],
+          language: "en",
+          region: "ke",
+          sessionToken: sessionToken.current,
+        });
+        if (!cancelled && currentRequest === requestNumber.current) {
+          setPredictions((result.suggestions || []).filter((item: any) => item.placePrediction).slice(0, 5));
+        }
+      } catch {
+        if (!cancelled) setPredictions([]);
+      }
+    }, 300);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [value]);
+
+  async function choosePrediction(prediction: any) {
+    try {
+      const place = prediction.placePrediction.toPlace();
+      await place.fetchFields({ fields: ["formattedAddress", "location"] });
+      form.setValue("location", place.formattedAddress || prediction.placePrediction.text.toString(), { shouldDirty: true });
+    } catch {
+      form.setValue("location", prediction.placePrediction.text.toString(), { shouldDirty: true });
+    }
+    sessionToken.current = null;
+    setPredictions([]);
+    setFocused(false);
+  }
+
   return (
     <div className={compact ? "flex min-h-12 flex-1 items-center gap-3 px-3" : "space-y-2"}>
       {!compact && <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Location</p>}
       <FormField control={form.control} name="location" render={function ({ field }: any) {
         return (
-          <FormItem className="min-w-0 flex-1 space-y-0">
+          <FormItem className="relative min-w-0 flex-1 space-y-0">
             <FormControl>
               <div className={compact ? "flex items-center gap-3" : "flex items-center gap-3 border bg-background px-3"}>
                 {compact && <MapPin className="h-5 w-5 shrink-0 text-primary" />}
                 {!compact && <MapPin className="h-4 w-4 text-primary" />}
-                <Input {...field} value={field.value || ""} list="nyumba-locations" placeholder={compact ? "Search city, neighbourhood or estate" : "City, neighbourhood or estate"} className={compact ? "h-10 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0" : "h-12 border-0 px-0 shadow-none focus-visible:ring-0"} />
+                <Input {...field} value={field.value || ""} onFocus={() => setFocused(true)} onBlur={() => window.setTimeout(() => setFocused(false), 150)} placeholder={compact ? "Search city, neighbourhood or estate" : "City, neighbourhood or estate"} className={compact ? "h-10 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0" : "h-12 border-0 px-0 shadow-none focus-visible:ring-0"} />
               </div>
             </FormControl>
+            {focused && (predictions.length > 0 || (value.trim().length >= 3 && locations.some((item) => item.toLowerCase().includes(value.trim().toLowerCase())))) && (
+              <div className="absolute left-0 right-0 top-full z-[70] mt-1 overflow-hidden rounded-lg border bg-white shadow-xl">
+                {locations.filter((item) => item.toLowerCase().includes(value.trim().toLowerCase())).slice(0, 5).map((item) => (
+                  <button key={"local-" + item} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { form.setValue("location", item, { shouldDirty: true }); setPredictions([]); setFocused(false); }} className="block w-full border-b px-3 py-2.5 text-left text-sm hover:bg-[#f4f7f1]">{item}<span className="ml-2 text-[10px] text-[#75816f]">NyumbaFinder location</span></button>
+                ))}
+                {predictions.map((item, index) => (
+                  <button key={"google-" + index} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => void choosePrediction(item)} className="block w-full border-b px-3 py-2.5 text-left text-sm hover:bg-[#f4f7f1]">{item.placePrediction.text.toString()}</button>
+                ))}
+                {predictions.length > 0 && <div className="flex justify-end px-3 py-1.5 text-[11px] font-medium tracking-tight"><span><span className="text-[#4285F4]">G</span><span className="text-[#EA4335]">o</span><span className="text-[#FBBC05]">o</span><span className="text-[#4285F4]">g</span><span className="text-[#34A853]">l</span><span className="text-[#EA4335]">e</span></span></div>}
+              </div>
+            )}
             <FormMessage />
           </FormItem>
         );
       }} />
-      <datalist id="nyumba-locations">{locations.map(function (x) { return <option key={x} value={x} />; })}</datalist>
     </div>
   );
 }
-
 function FilterMenu({ name, label, active, open, setOpen, icon, children }: { name: string; label: string; active: boolean; open: boolean; setOpen: (x: string | null) => void; icon: ReactNode; children: ReactNode }) {
   return (
     <div className="relative">
