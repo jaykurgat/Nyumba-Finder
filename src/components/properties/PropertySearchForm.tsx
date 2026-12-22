@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { loadGoogleMaps } from "@/lib/google-maps-client";
 
 const amenities = ["Parking","Swimming Pool","Gym","Security","Balcony","Garden","Internet Ready","Servant Quarters","Lift","Water Included","Beach Access","Air Conditioning"];
 
@@ -214,37 +215,23 @@ function LocationField({ form, locations, compact = false }: { form: any; locati
   const [focused, setFocused] = useState(false);
   const requestNumber = useRef(0);
   const sessionToken = useRef<any>(null);
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 
   useEffect(() => {
     let cancelled = false;
     const query = value.trim();
-    if (!apiKey || query.length < 3) {
+    if (query.length < 3) {
       setPredictions([]);
       return;
     }
     const currentRequest = ++requestNumber.current;
     const timer = window.setTimeout(async () => {
       try {
-        if (!(window as any).google?.maps?.importLibrary) {
-          await new Promise<void>((resolve, reject) => {
-            const existing = document.getElementById("nyumbafinder-google-maps") as HTMLScriptElement | null;
-            if (existing) {
-              existing.addEventListener("load", () => resolve(), { once: true });
-              existing.addEventListener("error", () => reject(new Error("Google Maps failed to load")), { once: true });
-              return;
-            }
-            const script = document.createElement("script");
-            script.id = "nyumbafinder-google-maps";
-            script.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(apiKey) + "&v=weekly&libraries=places";
-            script.async = true;
-            script.defer = true;
-            script.onload = () => resolve();
-            script.onerror = () => reject(new Error("Google Maps failed to load"));
-            document.head.appendChild(script);
-          });
+        const maps = await loadGoogleMaps();
+        if (!maps) {
+          if (!cancelled) setPredictions([]);
+          return;
         }
-        const places = await (window as any).google.maps.importLibrary("places");
+        const places = await maps.importLibrary("places");
         if (!sessionToken.current) sessionToken.current = new places.AutocompleteSessionToken();
         const result = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
           input: query,
@@ -261,7 +248,7 @@ function LocationField({ form, locations, compact = false }: { form: any; locati
       }
     }, 300);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [value, apiKey]);
+  }, [value]);
 
   async function choosePrediction(prediction: any) {
     try {
