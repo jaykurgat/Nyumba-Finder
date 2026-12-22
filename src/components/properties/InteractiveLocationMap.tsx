@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MapPin, Minus, Plus } from "lucide-react";
+import { loadGoogleMaps } from "@/lib/google-maps-client";
 
 export type MapPosition = { lat: number; lng: number };
 export type PropertyMapMarker = {
@@ -28,35 +29,6 @@ type Props = {
 };
 
 const KENYA_CENTER: MapPosition = { lat: -0.0236, lng: 37.9062 };
-let mapsLoader: Promise<any> | null = null;
-
-function loadGoogleMaps(apiKey: string): Promise<any> {
-  if (typeof window === "undefined") return Promise.reject(new Error("Maps are only available in the browser."));
-  const existing = (window as any).google?.maps;
-  if (existing) return Promise.resolve(existing);
-  if (mapsLoader) return mapsLoader;
-
-  mapsLoader = new Promise((resolve, reject) => {
-    const prior = document.getElementById("nyumbafinder-google-maps") as HTMLScriptElement | null;
-    if (prior) {
-      prior.addEventListener("load", () => resolve((window as any).google.maps), { once: true });
-      prior.addEventListener("error", () => reject(new Error("Google Maps could not be loaded.")), { once: true });
-      return;
-    }
-    const script = document.createElement("script");
-    script.id = "nyumbafinder-google-maps";
-    script.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(apiKey) + "&v=weekly&libraries=places";
-    script.async = true;
-    script.defer = true;
-    script.onload = () => resolve((window as any).google.maps);
-    script.onerror = () => reject(new Error("Google Maps could not be loaded. Check the API key and API restrictions."));
-    document.head.appendChild(script);
-  }).catch((error) => {
-    mapsLoader = null;
-    throw error;
-  });
-  return mapsLoader;
-}
 
 export function InteractiveLocationMap({
   value,
@@ -80,18 +52,14 @@ export function InteractiveLocationMap({
   const [status, setStatus] = useState<"loading" | "ready" | "missing-key" | "error">("loading");
 
   callbacksRef.current = { onChange, onMarkerSelect, onViewportChange };
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-
   useEffect(() => {
     let cancelled = false;
-    if (!apiKey) {
-      setStatus("missing-key");
-      return;
-    }
     if (!hostRef.current) return;
 
-    loadGoogleMaps(apiKey).then((maps) => {
-      if (cancelled || !hostRef.current) return;
+    loadGoogleMaps().then((maps) => {
+      if (cancelled) return;
+      if (!maps) { setStatus("missing-key"); return; }
+      if (!hostRef.current) return;
       const start = value ?? markers[0]?.position ?? KENYA_CENTER;
       const map = new maps.Map(hostRef.current, {
         center: start,
@@ -148,7 +116,7 @@ export function InteractiveLocationMap({
     };
   // The map is intentionally created once per component instance.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiKey]);
+  }, []);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -203,7 +171,7 @@ export function InteractiveLocationMap({
             <p className="mt-2 text-sm font-semibold text-[#26372d]">
               {status === "missing-key" ? "Google Maps API key not configured" : status === "error" ? "Google Maps could not be loaded" : "Loading Google Maps…"}
             </p>
-            {status === "missing-key" && <p className="mt-1 text-xs leading-5 text-[#687066]">Add NEXT_PUBLIC_GOOGLE_MAPS_API_KEY to the project environment to display the map.</p>}
+            {status === "missing-key" && <p className="mt-1 text-xs leading-5 text-[#687066]">Configure GOOGLE_MAPS_BROWSER_KEY in the project environment to display the map.</p>}
             {status === "error" && <p className="mt-1 text-xs leading-5 text-[#687066]">Check that Maps JavaScript API is enabled and the browser key allows this website.</p>}
           </div>
         </div>
