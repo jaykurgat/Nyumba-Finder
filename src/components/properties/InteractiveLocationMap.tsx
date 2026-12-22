@@ -186,7 +186,7 @@ export function InteractiveLocationMap({
       const selected = markers.find((item) => item.id === selectedMarkerId);
       if (selected) map.panTo(selected.position);
     }
-  }, [markers, selectedMarkerId]);
+  }, [markers, selectedMarkerId, status]);
 
   function zoomBy(delta: number) {
     const map = mapRef.current;
