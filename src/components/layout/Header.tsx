@@ -16,7 +16,7 @@ export async function Header() {
         <Link href="/" className="flex shrink-0 items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f28c28] focus-visible:ring-offset-2" aria-label="NyumbaFinder home">
           <img src="/nyumbafinder-logo.svg?v=4" alt="NyumbaFinder — Find your next home" className="h-auto w-[190px] max-w-[42vw] sm:w-[220px]" />
         </Link>
-        <div className="hidden flex-1 justify-center md:flex"><PrimaryNavigation /></div>
+        <div className="hidden flex-1 justify-center md:flex"><PrimaryNavigation signedIn={Boolean(user)} /></div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
           <Button variant="ghost" className="h-9 w-9 rounded-none p-0 text-[#596257] hover:bg-[#edf0e8] hover:text-[#244c2c] sm:h-10 sm:w-auto sm:px-3" asChild>
             <Link href={user ? '/account' : '/account?mode=login'} aria-label={user ? 'Your account' : 'Sign in'}>
